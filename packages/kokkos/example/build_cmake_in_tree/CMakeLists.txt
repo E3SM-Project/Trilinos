@@ -1,6 +1,9 @@
-# Kokkos minimally requires 3.16 right now,
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
+
+# Kokkos minimally requires 3.22 right now,
 # but your project can set it higher
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.22)
 
 # Project can mix languages - must have C++ support
 # Kokkos flags are only applied to C++ files
