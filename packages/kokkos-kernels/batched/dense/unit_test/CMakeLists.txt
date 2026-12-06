@@ -4,26 +4,29 @@
 #                   #
 #####################
 
-KOKKOSKERNELS_INCLUDE_DIRECTORIES(${CMAKE_BINARY_DIR}/test_common)
-KOKKOSKERNELS_INCLUDE_DIRECTORIES(REQUIRED_DURING_INSTALLATION_TESTING ${PACKAGE_SOURCE_DIR}/test_common)
+kokkoskernels_include_directories(${CMAKE_BINARY_DIR}/test_common)
+kokkoskernels_include_directories(REQUIRED_DURING_INSTALLATION_TESTING ${PACKAGE_SOURCE_DIR}/test_common)
 
-KOKKOSKERNELS_INCLUDE_DIRECTORIES(${CMAKE_BINARY_DIR}/src)
-KOKKOSKERNELS_INCLUDE_DIRECTORIES(REQUIRED_DURING_INSTALLATION_TESTING ${PACKAGE_SOURCE_DIR}/src)
+kokkoskernels_include_directories(${CMAKE_BINARY_DIR}/src)
+kokkoskernels_include_directories(REQUIRED_DURING_INSTALLATION_TESTING ${PACKAGE_SOURCE_DIR}/src)
 
-KOKKOSKERNELS_INCLUDE_DIRECTORIES(${CMAKE_CURRENT_BINARY_DIR}/batched)
-KOKKOSKERNELS_INCLUDE_DIRECTORIES(REQUIRED_DURING_INSTALLATION_TESTING ${CMAKE_CURRENT_SOURCE_DIR}/batched)
+kokkoskernels_include_directories(${CMAKE_CURRENT_BINARY_DIR}/batched)
+kokkoskernels_include_directories(REQUIRED_DURING_INSTALLATION_TESTING ${CMAKE_CURRENT_SOURCE_DIR}/batched)
 
-KOKKOSKERNELS_INCLUDE_DIRECTORIES(${CMAKE_CURRENT_BINARY_DIR}/batched/dense/src)
-KOKKOSKERNELS_INCLUDE_DIRECTORIES(REQUIRED_DURING_INSTALLATION_TESTING ${CMAKE_CURRENT_SOURCE_DIR}/batched/dense/src)
-KOKKOSKERNELS_INCLUDE_DIRECTORIES(${CMAKE_CURRENT_BINARY_DIR}/batched/dense/impl)
-KOKKOSKERNELS_INCLUDE_DIRECTORIES(REQUIRED_DURING_INSTALLATION_TESTING ${CMAKE_CURRENT_SOURCE_DIR}/batched/dense/impl)
+kokkoskernels_include_directories(${CMAKE_CURRENT_BINARY_DIR}/batched/dense/src)
+kokkoskernels_include_directories(REQUIRED_DURING_INSTALLATION_TESTING ${CMAKE_CURRENT_SOURCE_DIR}/batched/dense/src)
+kokkoskernels_include_directories(${CMAKE_CURRENT_BINARY_DIR}/batched/dense/impl)
+kokkoskernels_include_directories(REQUIRED_DURING_INSTALLATION_TESTING ${CMAKE_CURRENT_SOURCE_DIR}/batched/dense/impl)
 
-IF (NOT KokkosKernels_ENABLE_COMPONENT_BLAS)
-  KOKKOSKERNELS_INCLUDE_DIRECTORIES(${CMAKE_BINARY_DIR}/blas/src)
-  KOKKOSKERNELS_INCLUDE_DIRECTORIES(REQUIRED_DURING_INSTALLATION_TESTING ${PACKAGE_SOURCE_DIR}/blas/src)
-  KOKKOSKERNELS_INCLUDE_DIRECTORIES(${CMAKE_BINARY_DIR}/blas/impl)
-  KOKKOSKERNELS_INCLUDE_DIRECTORIES(REQUIRED_DURING_INSTALLATION_TESTING ${PACKAGE_SOURCE_DIR}/blas/impl)
-ENDIF()
+kokkoskernels_include_directories(${CMAKE_CURRENT_BINARY_DIR})
+kokkoskernels_include_directories(REQUIRED_DURING_INSTALLATION_TESTING ${CMAKE_CURRENT_SOURCE_DIR})
+
+if(NOT KokkosKernels_ENABLE_COMPONENT_BLAS)
+  kokkoskernels_include_directories(${CMAKE_BINARY_DIR}/blas/src)
+  kokkoskernels_include_directories(REQUIRED_DURING_INSTALLATION_TESTING ${PACKAGE_SOURCE_DIR}/blas/src)
+  kokkoskernels_include_directories(${CMAKE_BINARY_DIR}/blas/impl)
+  kokkoskernels_include_directories(REQUIRED_DURING_INSTALLATION_TESTING ${PACKAGE_SOURCE_DIR}/blas/impl)
+endif()
 
 #####################
 #                   #
@@ -31,82 +34,169 @@ ENDIF()
 #                   #
 #####################
 
+# List of Test_Batched_*.hpp groups that make up the batched_dla unit test.
+# Each group is compiled as its own translation unit so that `make -j` can
+# build them in parallel and no single TU becomes too large.  For each entry
+# <GROUP>:
+#   1. Test_Batched_<GROUP>.hpp must exist (its Real/Complex variants are
+#      auto-detected below).
+#   2. The per-backend shim .cpp files are auto-generated at configure time
+#      into ${CMAKE_CURRENT_BINARY_DIR}/generated_backends/.
+#   3. The group name is listed below in set(BATCHED_DLA_SPLIT_GROUPS ... <GROUP>).
+#
+# Every generated .cpp is added to the same per-backend executable
+# (batched_dla_<backend>), so `ctest` sees a single test per backend.
+#
+# To add a new test group: create Test_Batched_<GROUP>.hpp (plus optional
+# _Real/_Complex headers) and append its stem here.  No other changes needed.
+set(BATCHED_DLA_SPLIT_GROUPS
+  SerialAxpy
+  SerialTrsm
+  SerialTrmm
+  SerialSolveLU
+  SerialLU
+  SerialTrsv
+  SerialInverseLU
+  SerialTbsv
+  SerialTrtri
+  TeamInverseLU
+  TeamSolveLU
+  TeamTrsm
+  TeamLU
+  TeamTrsv
+  TeamAxpy
+  TeamVectorAxpy
+  VectorArithmatic
+  VectorLogical
+  VectorMath
+  VectorMisc
+  VectorRelation
+  VectorView
+  SerialEigendecomposition
+  SerialGesv
+  TeamGesv
+  TeamVectorEigendecomposition
+  TeamVectorGesv
+  TeamVectorQR
+  TeamVectorQR_WithColumnPivoting
+  TeamVectorSolveUTV
+  TeamVectorSolveUTV2
+  TeamVectorUTV
+  Copy
+  Dot
+  Iamax
+  Nrm
+  Rot
+  Rotg
+  Rotm
+  Rotmg
+  Spr
+  Swap
+  Symm
+  Symv
+  Syr2k
+  Syrk
+  Trmv
+  SerialQR
+  SerialSVD
+  SerialPttrf
+  SerialPttrs
+  SerialPbtrf
+  SerialPbtrs
+  SerialLaswp
+  SerialGetrf
+  SerialGetrs
+  SerialGer
+  SerialSyr
+  SerialSyr2
+  SerialLacgv
+  SerialGbtrf
+  SerialGbtrs
+  SerialHouseholder)
+
+# Generate one shim .cpp per (BACKEND, GROUP) into ${CMAKE_CURRENT_BINARY_DIR}
+# and return the list in OUT_VAR.  Each shim mimics the hand-written pattern
+# used by the backends/*_GEMM.cpp files: an include guard, the backend
+# header, and every existing Test_Batched_<GROUP>{,_Real,_Complex}.hpp header.
+function(kokkoskernels_batched_dla_split_sources BACKEND OUT_VAR)
+  set(kkbdss_srcs "") # prefix vars with kkbdss to ensure unique
+  set(kkbdss_outdir "${CMAKE_CURRENT_BINARY_DIR}/generated_backends")
+  file(MAKE_DIRECTORY "${kkbdss_outdir}")
+  string(TOUPPER "${BACKEND}" kkbdss_backend_upper)
+  foreach(kkbdss_group IN LISTS BATCHED_DLA_SPLIT_GROUPS)
+    string(TOUPPER "${kkbdss_group}" kkbdss_group_upper)
+    set(kkbdss_guard "TEST_${kkbdss_backend_upper}_BATCHED_${kkbdss_group_upper}_CPP")
+    set(kkbdss_content
+"// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception\n\
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project\n\
+//\n\
+// AUTO-GENERATED by batched/dense/unit_test/CMakeLists.txt.  Do not edit.\n\
+// Regenerated on every CMake configure from BATCHED_DLA_SPLIT_GROUPS.\n\
+#ifndef ${kkbdss_guard}\n\
+#define ${kkbdss_guard}\n\
+\n\
+#include <Test_${BACKEND}.hpp>\n\
+#include \"Test_Batched_${kkbdss_group}.hpp\"\n")
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Test_Batched_${kkbdss_group}_Real.hpp")
+      string(APPEND kkbdss_content "#include \"Test_Batched_${kkbdss_group}_Real.hpp\"\n")
+    endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Test_Batched_${kkbdss_group}_Complex.hpp")
+      string(APPEND kkbdss_content "#include \"Test_Batched_${kkbdss_group}_Complex.hpp\"\n")
+    endif()
+    string(APPEND kkbdss_content "\n#endif  // ${kkbdss_guard}\n")
+    set(kkbdss_out "${kkbdss_outdir}/Test_${BACKEND}_Batched_${kkbdss_group}.cpp")
+    # file(GENERATE) writes only when content changes, preserving ccache
+    # hits and avoiding needless rebuilds.
+    file(GENERATE OUTPUT "${kkbdss_out}" CONTENT "${kkbdss_content}")
+    list(APPEND kkbdss_srcs "${kkbdss_out}")
+  endforeach()
+  set(${OUT_VAR} "${kkbdss_srcs}" PARENT_SCOPE)
+endfunction()
+
 #####################
 #                   #
 # Add GPU backends  #
 #                   #
 #####################
-IF (KOKKOS_ENABLE_CUDA)
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+set(TEST_MAIN ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp)
+if(KOKKOS_ENABLE_CUDA)
+  kokkoskernels_batched_dla_split_sources(Cuda kkbdss_split_srcs)
+  kokkoskernels_add_unit_test(
     batched_dla_cuda
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_Cuda_Batched_Dense.cpp
-    COMPONENTS batched_dla
-  )
+    SOURCES ${TEST_MAIN} ${kkbdss_split_srcs}
+    COMPONENTS batched_dla)
 
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+  kokkoskernels_add_unit_test(
     batched_gemm_cuda
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_Cuda_Batched_GEMM.cpp
-    COMPONENTS batched_dla
-  )
-ENDIF ()
+    SOURCES ${TEST_MAIN} backends/Test_Cuda_Batched_GEMM.cpp
+    COMPONENTS batched_dla)
+endif()
 
-IF (KOKKOS_ENABLE_HIP)
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+if(KOKKOS_ENABLE_HIP)
+  kokkoskernels_batched_dla_split_sources(HIP kkbdss_split_srcs)
+  kokkoskernels_add_unit_test(
     batched_dla_hip
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_HIP_Batched_Dense.cpp
-    COMPONENTS batched_dla
-  )
+    SOURCES ${TEST_MAIN} ${kkbdss_split_srcs}
+    COMPONENTS batched_dla)
 
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+  kokkoskernels_add_unit_test(
     batched_gemm_hip
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_HIP_Batched_GEMM.cpp
-    COMPONENTS batched_dla
-  )
-ENDIF ()
+    SOURCES ${TEST_MAIN} backends/Test_HIP_Batched_GEMM.cpp
+    COMPONENTS batched_dla)
+endif()
 
-IF (KOKKOS_ENABLE_SYCL)
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+if(KOKKOS_ENABLE_SYCL)
+  kokkoskernels_batched_dla_split_sources(SYCL kkbdss_split_srcs)
+  kokkoskernels_add_unit_test(
     batched_dla_sycl
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_SYCL_Batched_Dense.cpp
-    COMPONENTS batched_dla
-  )
+    SOURCES ${TEST_MAIN} ${kkbdss_split_srcs}
+    COMPONENTS batched_dla)
 
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+  kokkoskernels_add_unit_test(
     batched_gemm_sycl
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_SYCL_Batched_GEMM.cpp
-    COMPONENTS batched_dla
-  )
-ENDIF ()
-
-IF (KOKKOS_ENABLE_OPENMPTARGET)
-  # KOKKOSKERNELS_ADD_UNIT_TEST(
-  #   batched_dla_openmptarget
-  #   SOURCES
-  #     ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-  #     backends/Test_OpenMPTarget_Batched_Dense.cpp
-  #   COMPONENTS batched_dla
-  # )
-
-  # KOKKOSKERNELS_ADD_UNIT_TEST(
-  #   batched_gemm_openmptarget
-  #   SOURCES
-  #     ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-  #     backends/Test_OpenMPTarget_Batched_GEMM.cpp
-  #   COMPONENTS batched_dla
-  # )
-ENDIF ()
+    SOURCES ${TEST_MAIN} backends/Test_SYCL_Batched_GEMM.cpp
+    COMPONENTS batched_dla)
+endif()
 
 
 
@@ -115,57 +205,41 @@ ENDIF ()
 # Add CPU backends  #
 #                   #
 #####################
-IF (KOKKOS_ENABLE_SERIAL)
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+if(KOKKOS_ENABLE_SERIAL)
+  kokkoskernels_batched_dla_split_sources(Serial kkbdss_split_srcs)
+  kokkoskernels_add_unit_test(
     batched_dla_serial
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_Serial_Batched_Dense.cpp
-    COMPONENTS batched_dla
-  )
+    SOURCES ${TEST_MAIN} ${kkbdss_split_srcs}
+    COMPONENTS batched_dla)
 
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+  kokkoskernels_add_unit_test(
     batched_gemm_serial
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_Serial_Batched_GEMM.cpp
-    COMPONENTS batched_dla
-  )
-ENDIF ()
+    SOURCES ${TEST_MAIN} backends/Test_Serial_Batched_GEMM.cpp
+    COMPONENTS batched_dla)
+endif()
 
-IF (KOKKOS_ENABLE_OPENMP)
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+if(KOKKOS_ENABLE_OPENMP)
+  kokkoskernels_batched_dla_split_sources(OpenMP kkbdss_split_srcs)
+  kokkoskernels_add_unit_test(
     batched_dla_openmp
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_OpenMP_Batched_Dense.cpp
-    COMPONENTS batched_dla
-  )
+    SOURCES ${TEST_MAIN} ${kkbdss_split_srcs}
+    COMPONENTS batched_dla)
 
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+  kokkoskernels_add_unit_test(
     batched_gemm_openmp
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_OpenMP_Batched_GEMM.cpp
-    COMPONENTS batched_dla
-  )
-ENDIF ()
+    SOURCES ${TEST_MAIN} backends/Test_OpenMP_Batched_GEMM.cpp
+    COMPONENTS batched_dla)
+endif()
 
-IF (KOKKOS_ENABLE_THREADS)
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+if(KOKKOS_ENABLE_THREADS)
+  kokkoskernels_batched_dla_split_sources(Threads kkbdss_split_srcs)
+  kokkoskernels_add_unit_test(
     batched_dla_threads
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_Threads_Batched_Dense.cpp
-    COMPONENTS batched_dla
-  )
+    SOURCES ${TEST_MAIN} ${kkbdss_split_srcs}
+    COMPONENTS batched_dla)
 
-  KOKKOSKERNELS_ADD_UNIT_TEST(
+  kokkoskernels_add_unit_test(
     batched_gemm_threads
-    SOURCES
-      ${PACKAGE_SOURCE_DIR}/test_common/Test_Main.cpp
-      backends/Test_Threads_Batched_GEMM.cpp
-    COMPONENTS batched_dla
-  )
-ENDIF ()
-
+    SOURCES ${TEST_MAIN} backends/Test_Threads_Batched_GEMM.cpp
+    COMPONENTS batched_dla)
+endif()

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
+
 #include <Kokkos_Core.hpp>
 #include <KokkosBlas2_ger.hpp>
 
@@ -15,7 +18,7 @@ int main(int argc, char* argv[]) {
     Kokkos::deep_copy(x, 3.0);
     Kokkos::deep_copy(y, 1.3);
 
-    const double alpha = Kokkos::ArithTraits<double>::one();
+    const double alpha = KokkosKernels::ArithTraits<double>::one();
 
     KokkosBlas::ger("T", alpha, x, y, A);
   }

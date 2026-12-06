@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 /// \author Vinh Dang (vqdang@sandia.gov)
 
 #include "gtest/gtest.h"
@@ -73,7 +60,7 @@ struct Functor_BatchedTeamGemm {
   inline void run() {
     typedef typename ViewType::value_type value_type;
     std::string name_region("KokkosBatched::Test::TeamInverseLU");
-    const std::string name_value_type = Test::value_type_name<value_type>();
+    const std::string name_value_type = KokkosKernels::ArithTraits<value_type>::name();
     std::string name                  = name_region + name_value_type;
     Kokkos::Profiling::pushRegion(name.c_str());
 
@@ -86,6 +73,7 @@ struct Functor_BatchedTeamGemm {
 
 template <typename DeviceType, typename ViewType, typename AlgoTagType>
 struct Functor_BatchedTeamLU {
+  using execution_space = typename DeviceType::execution_space;
   ViewType _a;
 
   KOKKOS_INLINE_FUNCTION
@@ -107,12 +95,12 @@ struct Functor_BatchedTeamLU {
   inline void run() {
     typedef typename ViewType::value_type value_type;
     std::string name_region("KokkosBatched::Test::TeamInverseLU");
-    const std::string name_value_type = Test::value_type_name<value_type>();
+    const std::string name_value_type = KokkosKernels::ArithTraits<value_type>::name();
     std::string name                  = name_region + name_value_type;
     Kokkos::Profiling::pushRegion(name.c_str());
 
     const int league_size = _a.extent(0);
-    Kokkos::TeamPolicy<DeviceType> policy(league_size, Kokkos::AUTO);
+    Kokkos::TeamPolicy<execution_space> policy(league_size, Kokkos::AUTO);
     Kokkos::parallel_for((name + "::LUFunctor").c_str(), policy, *this);
     Kokkos::Profiling::popRegion();
   }
@@ -120,6 +108,7 @@ struct Functor_BatchedTeamLU {
 
 template <typename DeviceType, typename AViewType, typename WViewType, typename AlgoTagType>
 struct Functor_TestBatchedTeamInverseLU {
+  using execution_space = typename DeviceType::execution_space;
   AViewType _a;
   WViewType _w;
 
@@ -138,12 +127,12 @@ struct Functor_TestBatchedTeamInverseLU {
   inline void run() {
     typedef typename AViewType::value_type value_type;
     std::string name_region("KokkosBatched::Test::TeamInverseLU");
-    const std::string name_value_type = Test::value_type_name<value_type>();
+    const std::string name_value_type = KokkosKernels::ArithTraits<value_type>::name();
     std::string name                  = name_region + name_value_type;
     Kokkos::Profiling::pushRegion(name.c_str());
 
     const int league_size = _a.extent(0);
-    Kokkos::TeamPolicy<DeviceType> policy(league_size, Kokkos::AUTO);
+    Kokkos::TeamPolicy<execution_space> policy(league_size, Kokkos::AUTO);
     Kokkos::parallel_for((name + "::InverseLUFunctor").c_str(), policy, *this);
     Kokkos::Profiling::popRegion();
   }
@@ -152,7 +141,7 @@ struct Functor_TestBatchedTeamInverseLU {
 template <typename DeviceType, typename AViewType, typename WViewType, typename AlgoTagType>
 void impl_test_batched_inverselu(const int N, const int BlkSize) {
   typedef typename AViewType::value_type value_type;
-  typedef Kokkos::ArithTraits<value_type> ats;
+  typedef KokkosKernels::ArithTraits<value_type> ats;
 
   /// randomized input testing views
   AViewType a0("a0", N, BlkSize, BlkSize);
@@ -181,7 +170,7 @@ void impl_test_batched_inverselu(const int N, const int BlkSize) {
   Kokkos::fence();
 
   /// for comparison send it to host
-  typename AViewType::HostMirror c0_host = Kokkos::create_mirror_view(c0);
+  typename AViewType::host_mirror_type c0_host = Kokkos::create_mirror_view(c0);
 
   Kokkos::deep_copy(c0_host, c0);
 
