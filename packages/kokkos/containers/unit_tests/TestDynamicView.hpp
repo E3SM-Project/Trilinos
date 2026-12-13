@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #ifndef KOKKOS_TEST_DYNAMICVIEW_HPP
 #define KOKKOS_TEST_DYNAMICVIEW_HPP
@@ -21,12 +8,17 @@
 #include <iostream>
 #include <cstdlib>
 #include <cstdio>
+#include <Kokkos_Macros.hpp>
+#ifdef KOKKOS_ENABLE_EXPERIMENTAL_CXX20_MODULES
+import kokkos.core;
+import kokkos.dynamic_view;
+#else
 #include <Kokkos_Core.hpp>
-
 #include <Kokkos_DynamicView.hpp>
+#endif
 #include <Kokkos_Timer.hpp>
 
-namespace Test {
+namespace {
 
 template <typename Scalar, class Space>
 struct TestDynamicView {
@@ -49,7 +41,9 @@ struct TestDynamicView {
 
         d1 = view_type("d1", 1024, arg_total_size);
         view_type d2(d1);
-        view_type d3("d3", 1024, arg_total_size);
+        // test #5280: construct with exec space instance
+        view_type d3(Kokkos::view_alloc(execution_space{}, "d3"), 1024,
+                     arg_total_size);
 
         ASSERT_FALSE(d1.is_allocated());
         ASSERT_FALSE(d2.is_allocated());
@@ -83,7 +77,9 @@ struct TestDynamicView {
           },
           result_sum);
 
-      ASSERT_EQ(result_sum, (value_type)(da_size * (da_size - 1) / 2));
+      ASSERT_EQ(result_sum,
+                static_cast<value_type>(static_cast<value_type>(da_size) *
+                                        (da_size - 1) / 2));
 
       // add 3x more entries i.e. 4x larger than previous size
       // the first 1/4 should remain the same
@@ -104,7 +100,9 @@ struct TestDynamicView {
           new_result_sum);
 
       ASSERT_EQ(new_result_sum + result_sum,
-                (value_type)(da_resize * (da_resize - 1) / 2));
+                static_cast<value_type>(static_cast<value_type>(da_resize) *
+                                        (da_resize - 1)) /
+                    2);
     }  // end scope
 
     // Test: Create DynamicView, initialize size (via resize), run through
@@ -131,7 +129,9 @@ struct TestDynamicView {
           },
           result_sum);
 
-      ASSERT_EQ(result_sum, (value_type)(da_size * (da_size - 1) / 2));
+      ASSERT_EQ(result_sum,
+                static_cast<value_type>(static_cast<value_type>(da_size) *
+                                        (da_size - 1) / 2));
 
       // add 3x more entries i.e. 4x larger than previous size
       // the first 1/4 should remain the same
@@ -152,7 +152,9 @@ struct TestDynamicView {
           new_result_sum);
 
       ASSERT_EQ(new_result_sum + result_sum,
-                (value_type)(da_resize * (da_resize - 1) / 2));
+                static_cast<value_type>(static_cast<value_type>(da_resize) *
+                                        (da_resize - 1)) /
+                    2);
     }  // end scope
 
     // Test: Create DynamicView, initialize size (via resize), run through
@@ -179,7 +181,10 @@ struct TestDynamicView {
           },
           result_sum);
 
-      ASSERT_EQ(result_sum, (value_type)(da_size * (da_size - 1) / 2));
+      ASSERT_EQ(result_sum,
+                static_cast<value_type>(static_cast<value_type>(da_size) *
+                                        (da_size - 1)) /
+                    2);
 
       // remove the final 3/4 entries i.e. first 1/4 remain
       unsigned da_resize = arg_total_size / 8;
@@ -198,7 +203,10 @@ struct TestDynamicView {
           },
           new_result_sum);
 
-      ASSERT_EQ(new_result_sum, (value_type)(da_resize * (da_resize - 1) / 2));
+      ASSERT_EQ(new_result_sum,
+                static_cast<value_type>(static_cast<value_type>(da_resize) *
+                                        (da_resize - 1)) /
+                    2);
     }  // end scope
 
     // Test: Reproducer to demonstrate compile-time error of deep_copy
@@ -206,7 +214,8 @@ struct TestDynamicView {
     //   Case 4:
     {
       using device_view_type = Kokkos::View<Scalar*, Space>;
-      using host_view_type = typename Kokkos::View<Scalar*, Space>::HostMirror;
+      using host_view_type =
+          typename Kokkos::View<Scalar*, Space>::host_mirror_type;
 
       view_type device_dynamic_view("on-device DynamicView", 1024,
                                     arg_total_size);
@@ -229,18 +238,23 @@ struct TestDynamicView {
           },
           result_sum);
 
-      ASSERT_EQ(result_sum, (value_type)(da_size * (da_size - 1) / 2));
+      ASSERT_EQ(result_sum,
+                static_cast<value_type>(static_cast<value_type>(da_size) *
+                                        (da_size - 1)) /
+                    2);
 
       // Use an on-device View as intermediate to deep_copy the
       // device_dynamic_view to host, zero out the device_dynamic_view,
       // deep_copy from host back to the device_dynamic_view and verify
-      Kokkos::deep_copy(device_view, device_dynamic_view);
+      auto device_view_sub = Kokkos::subview(
+          device_view, Kokkos::pair(0lu, device_dynamic_view.extent(0)));
+      Kokkos::deep_copy(device_view_sub, device_dynamic_view);
       Kokkos::deep_copy(host_view, device_view);
       Kokkos::deep_copy(device_view, host_view);
       Kokkos::parallel_for(
           Kokkos::RangePolicy<execution_space>(0, da_size),
           KOKKOS_LAMBDA(const int i) { device_dynamic_view(i) = Scalar(0); });
-      Kokkos::deep_copy(device_dynamic_view, device_view);
+      Kokkos::deep_copy(device_dynamic_view, device_view_sub);
 
       value_type new_result_sum = 0.0;
       Kokkos::parallel_reduce(
@@ -250,7 +264,10 @@ struct TestDynamicView {
           },
           new_result_sum);
 
-      ASSERT_EQ(new_result_sum, (value_type)(da_size * (da_size - 1) / 2));
+      ASSERT_EQ(new_result_sum,
+                static_cast<value_type>(static_cast<value_type>(da_size) *
+                                        (da_size - 1)) /
+                    2);
     }
   }
 };
@@ -263,6 +280,76 @@ TEST(TEST_CATEGORY, dynamic_view) {
   }
 }
 
-}  // namespace Test
+void dynamic_view_deep_copy_mismatch() {
+  Kokkos::Experimental::DynamicView<int*, TEST_EXECSPACE> dview("dview", 20,
+                                                                80);
+  dview.resize_serial(11);
+  Kokkos::View<int*, TEST_EXECSPACE> view("view", 10);
+
+  bool caught_error = false;
+  try {
+    Kokkos::deep_copy(dview, view);
+    FAIL() << "It should have thrown.";
+  } catch (std::runtime_error const& error) {
+    std::string msg = error.what();
+    std::string expected =
+        "Error: Kokkos::deep_copy extents of views don't match: " +
+        dview.label() + "(11) view(10) ";
+    EXPECT_EQ(expected, msg);
+    caught_error = true;
+  }
+  ASSERT_TRUE(caught_error);
+
+  caught_error = false;
+  try {
+    Kokkos::deep_copy(view, dview);
+    FAIL() << "It should have thrown.";
+  } catch (std::runtime_error const& error) {
+    std::string msg = error.what();
+    std::string expected =
+        "Error: Kokkos::deep_copy extents of views don't match: view(10) " +
+        dview.label() + "(11) ";
+    EXPECT_EQ(expected, msg);
+    caught_error = true;
+  }
+  ASSERT_TRUE(caught_error);
+
+  Kokkos::Experimental::DynamicView<int*, TEST_EXECSPACE> dview2("dview", 20,
+                                                                 80);
+  dview2.resize_serial(10);
+  caught_error = false;
+  try {
+    Kokkos::deep_copy(dview2, dview);
+    FAIL() << "It should have thrown.";
+  } catch (std::runtime_error const& error) {
+    std::string msg = error.what();
+    std::string expected =
+        "Error: Kokkos::deep_copy extents of views don't match: " +
+        dview2.label() + "(10) " + dview.label() + "(11) ";
+    EXPECT_EQ(expected, msg);
+    caught_error = true;
+  }
+  ASSERT_TRUE(caught_error);
+
+  caught_error = false;
+  try {
+    Kokkos::deep_copy(TEST_EXECSPACE(), dview2, dview);
+    FAIL() << "It should have thrown.";
+  } catch (std::runtime_error const& error) {
+    std::string msg = error.what();
+    std::string expected =
+        "Error: Kokkos::deep_copy extents of views don't match: " +
+        dview2.label() + "(10) " + dview.label() + "(11) ";
+    EXPECT_EQ(expected, msg);
+    caught_error = true;
+  }
+  ASSERT_TRUE(caught_error);
+}
+
+TEST(TEST_CATEGORY, dynamic_view_deep_copy_mismatch) {
+  dynamic_view_deep_copy_mismatch();
+}
+
+}  // namespace
 
 #endif /* #ifndef KOKKOS_TEST_DYNAMICVIEW_HPP */
