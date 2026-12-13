@@ -1,20 +1,15 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
+#include <Kokkos_Macros.hpp>
+#ifdef KOKKOS_ENABLE_EXPERIMENTAL_CXX20_MODULES
+import kokkos.core;
+import kokkos.core_impl;
+#else
 #include <Kokkos_Core.hpp>
+#endif
+
+#include <desul/atomics.hpp>
 
 #include <gtest/gtest.h>
 
@@ -23,13 +18,13 @@ using element_t      = float;
 using memory_space_t = TEST_EXECSPACE::memory_space;
 using defacc_t       = Kokkos::default_accessor<element_t>;
 using const_defacc_t = Kokkos::default_accessor<const element_t>;
-using acc_t =
-    Kokkos::Impl::ReferenceCountedAccessor<element_t, memory_space_t, defacc_t>;
+using acc_t = Kokkos::Impl::ReferenceCountedAccessor<memory_space_t, defacc_t>;
 using const_acc_t =
-    Kokkos::Impl::ReferenceCountedAccessor<const element_t, memory_space_t,
-                                           const_defacc_t>;
+    Kokkos::Impl::ReferenceCountedAccessor<memory_space_t, const_defacc_t>;
 using data_handle_t       = typename acc_t::data_handle_type;
 using const_data_handle_t = typename const_acc_t::data_handle_type;
+using atomic_acc_t        = Kokkos::Impl::AtomicAccessorRelaxed<element_t>;
+using const_atomic_acc_t = Kokkos::Impl::AtomicAccessorRelaxed<const element_t>;
 }  // namespace
 
 TEST(TEST_CATEGORY, RefCountedAcc_Typedefs) {
@@ -41,10 +36,9 @@ TEST(TEST_CATEGORY, RefCountedAcc_Typedefs) {
   static_assert(
       std::is_same_v<typename acc_t::reference, typename defacc_t::reference>);
   static_assert(
-      std::is_same_v<
-          typename acc_t::offset_policy,
-          Kokkos::Impl::ReferenceCountedAccessor<
-              element_t, memory_space_t, typename defacc_t::offset_policy>>);
+      std::is_same_v<typename acc_t::offset_policy,
+                     Kokkos::Impl::ReferenceCountedAccessor<
+                         memory_space_t, typename defacc_t::offset_policy>>);
 }
 
 template <class T>
@@ -68,6 +62,20 @@ void test_refcountedacc_ctors() {
   const_acc_t c_acc1(defacc);
   const_acc_t c_acc2(c_defacc);
   static_assert(!std::is_constructible_v<acc_t, const_defacc_t>);
+
+  unused_variable_sink(acc);
+  unused_variable_sink(c_acc1);
+  unused_variable_sink(c_acc2);
+}
+// from AtomicAccessorRelaxed (issue #9196)
+{
+  atomic_acc_t atomic_acc;
+  const_atomic_acc_t c_atomic_acc;
+  acc_t acc(atomic_acc);
+  const_acc_t c_acc1(atomic_acc);
+  const_acc_t c_acc2(c_atomic_acc);
+  static_assert(std::is_constructible_v<acc_t, atomic_acc_t>);
+  static_assert(!std::is_constructible_v<acc_t, const_atomic_acc_t>);
 
   unused_variable_sink(acc);
   unused_variable_sink(c_acc1);
@@ -127,10 +135,12 @@ TEST(TEST_CATEGORY, RefCountedAcc_Access) { test_refcountedacc_access(); }
 void test_refcountedacc_conversion() {
   Kokkos::parallel_for(
       Kokkos::RangePolicy<TEST_EXECSPACE>(0, 1), KOKKOS_LAMBDA(int) {
-        using acc_anonym_t = Kokkos::Impl::ReferenceCountedAccessor<
-            element_t, Kokkos::AnonymousSpace, defacc_t>;
-        using const_acc_anonym_t = Kokkos::Impl::ReferenceCountedAccessor<
-            const element_t, Kokkos::AnonymousSpace, const_defacc_t>;
+        using acc_anonym_t =
+            Kokkos::Impl::ReferenceCountedAccessor<Kokkos::AnonymousSpace,
+                                                   defacc_t>;
+        using const_acc_anonym_t =
+            Kokkos::Impl::ReferenceCountedAccessor<Kokkos::AnonymousSpace,
+                                                   const_defacc_t>;
         acc_t acc;
         const_acc_t c_acc(acc);
         acc_anonym_t acc_anonym(acc);
@@ -141,10 +151,10 @@ void test_refcountedacc_conversion() {
         static_assert(!std::is_constructible_v<acc_anonym_t, const_acc_t>);
         static_assert(
             !std::is_constructible_v<acc_anonym_t, const_acc_anonym_t>);
-        static_assert(
-            !std::is_constructible_v<Kokkos::Impl::ReferenceCountedAccessor<
-                                         double, memory_space_t, defacc_t>,
-                                     acc_t>);
+        static_assert(!std::is_constructible_v<
+                      Kokkos::Impl::ReferenceCountedAccessor<
+                          memory_space_t, Kokkos::default_accessor<double>>,
+                      acc_t>);
 
         unused_variable_sink(c_acc);
         unused_variable_sink(c_acc_anonym);
@@ -153,4 +163,40 @@ void test_refcountedacc_conversion() {
 
 TEST(TEST_CATEGORY, RefCountedAcc_Conversion) {
   test_refcountedacc_conversion();
+}
+
+void test_refcountedacc_memory_scope_conversion() {
+  using atomic_device =
+      Kokkos::Impl::AtomicAccessorRelaxed<element_t, desul::MemoryScopeDevice>;
+  using atomic_node =
+      Kokkos::Impl::AtomicAccessorRelaxed<element_t, desul::MemoryScopeNode>;
+
+  using ref_acc_device =
+      Kokkos::Impl::ReferenceCountedAccessor<memory_space_t, atomic_device>;
+
+  // Compatible memory scope (device == device) implicit conversion allowed
+  static_assert(std::is_constructible_v<ref_acc_device, atomic_device>);
+  static_assert(std::is_convertible_v<atomic_device, ref_acc_device>);
+
+  // Incompatible memory scope (device != host) constructible but not implicitly
+  // convertible
+  static_assert(std::is_constructible_v<ref_acc_device, atomic_node>);
+  static_assert(!std::is_convertible_v<atomic_node, ref_acc_device>);
+
+  Kokkos::parallel_for(
+      Kokkos::RangePolicy<TEST_EXECSPACE>(0, 1), KOKKOS_LAMBDA(int) {
+        // Explicit construction from incompatible scopes (device != node)
+        atomic_node a_node;
+        ref_acc_device ref_from_node{a_node};
+        unused_variable_sink(ref_from_node);
+
+        // Implicit construction from compatible scopes (device == node)
+        atomic_device a_dev;
+        ref_acc_device ref_from_dev = a_dev;
+        unused_variable_sink(ref_from_dev);
+      });
+}
+
+TEST(TEST_CATEGORY, RefCountedAcc_MemoryScopeExplicitConversion) {
+  test_refcountedacc_memory_scope_conversion();
 }

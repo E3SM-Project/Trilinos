@@ -1,24 +1,16 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #include <cstdio>
 
 #include <gtest/gtest.h>
 
+#include <Kokkos_Macros.hpp>
+#ifdef KOKKOS_ENABLE_EXPERIMENTAL_CXX20_MODULES
+import kokkos.core;
+#else
 #include <Kokkos_Core.hpp>
+#endif
 
 namespace Test {
 
@@ -29,23 +21,33 @@ struct CheckResult {
   using value_type = typename ViewType::non_const_value_type;
   ViewType v;
   value_type value;
-  CheckResult(ViewType v_, value_type value_) : v(v_), value(value_){};
+  CheckResult(ViewType v_, value_type value_) : v(v_), value(value_) {}
   KOKKOS_FUNCTION
   void operator()(const int i, int& lsum) const {
-    for (int j = 0; j < static_cast<int>(v.extent(1)); j++) {
-      if (v.access(i, j) != value) lsum++;
+    if constexpr (ViewType::rank() == 2) {
+      for (int j = 0; j < v.extent_int(1); j++)
+        if (v(i, j) != value) lsum++;
+    } else {
+      if (v(i) != value) lsum++;
     }
   }
 };
 
 template <class ViewType>
 bool run_check(ViewType v, typename ViewType::value_type value) {
-  using exec_space = typename ViewType::memory_space::execution_space;
-  int errors       = 0;
-  Kokkos::fence();
-  Kokkos::parallel_reduce(Kokkos::RangePolicy<exec_space>(0, v.extent(0)),
-                          CheckResult<ViewType>(v, value), errors);
-  return errors == 0;
+  if constexpr (ViewType::rank() == 0) {
+    typename ViewType::value_type view_value;
+    Kokkos::deep_copy(view_value, v);
+    return view_value == value;
+  } else {
+    using exec_space = typename ViewType::memory_space::execution_space;
+    int errors       = 0;
+    Kokkos::fence();
+
+    Kokkos::parallel_reduce(Kokkos::RangePolicy<exec_space>(0, v.extent(0)),
+                            CheckResult<ViewType>(v, value), errors);
+    return errors == 0;
+  }
 }
 
 }  // namespace
@@ -61,13 +63,12 @@ TEST(TEST_CATEGORY, view_copy_tests_rank_0) {
   auto host = Kokkos::DefaultHostExecutionSpace();
 
   // No execution space
-  { Kokkos::deep_copy(defaulted, defaulted); }
   {
-    Kokkos::deep_copy(a, 1);
-    ASSERT_TRUE(run_check(a, 1));
+    Kokkos::deep_copy(a, 0);
+    ASSERT_TRUE(run_check(a, 0));
   }
   {
-    Kokkos::deep_copy(a, a);
+    Kokkos::deep_copy(a, 1);
     ASSERT_TRUE(run_check(a, 1));
   }
   {
@@ -108,13 +109,12 @@ TEST(TEST_CATEGORY, view_copy_tests_rank_0) {
   }
 
   // Device
-  { Kokkos::deep_copy(dev, defaulted, defaulted); }
   {
-    Kokkos::deep_copy(dev, a, 1);
-    ASSERT_TRUE(run_check(a, 1));
+    Kokkos::deep_copy(dev, a, 0);
+    ASSERT_TRUE(run_check(a, 0));
   }
   {
-    Kokkos::deep_copy(dev, a, a);
+    Kokkos::deep_copy(dev, a, 1);
     ASSERT_TRUE(run_check(a, 1));
   }
   {
@@ -155,13 +155,12 @@ TEST(TEST_CATEGORY, view_copy_tests_rank_0) {
   }
 
   // Host
-  { Kokkos::deep_copy(host, defaulted, defaulted); }
   {
-    Kokkos::deep_copy(host, a, 1);
-    ASSERT_TRUE(run_check(a, 1));
+    Kokkos::deep_copy(host, a, 0);
+    ASSERT_TRUE(run_check(a, 0));
   }
   {
-    Kokkos::deep_copy(host, a, a);
+    Kokkos::deep_copy(host, a, 1);
     ASSERT_TRUE(run_check(a, 1));
   }
   {
@@ -236,5 +235,35 @@ TEST(TEST_CATEGORY, view_copy_degenerated) {
   Kokkos::deep_copy(v_m_1, v_um_2);
   Kokkos::deep_copy(v_m_1, v_m_def_2);
   Kokkos::deep_copy(v_m_1, v_m_2);
+}
+
+TEST(TEST_CATEGORY, view_copy_unmanaged_atomic) {
+  // issue 9196 regression test: deep_copy atomic unmanaged -> managed
+  using view_type = Kokkos::View<double**, Kokkos::LayoutLeft, TEST_EXECSPACE>;
+  using unmanaged_atomic_type =
+      Kokkos::View<double**, Kokkos::LayoutLeft, TEST_EXECSPACE,
+                   Kokkos::MemoryTraits<Kokkos::Atomic | Kokkos::Unmanaged>>;
+
+  constexpr int N0 = 10, N1 = 10;
+
+  auto check_value = [](view_type v, double expected) {
+    auto h_v = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), v);
+    for (int i = 0; i < N0; ++i)
+      for (int j = 0; j < N1; ++j) EXPECT_EQ(h_v(i, j), expected);
+  };
+
+  view_type x("x", N0, N1);
+  view_type y("y", N0, N1);
+
+  Kokkos::deep_copy(x, 0.0);
+  Kokkos::deep_copy(y, 1.0);
+  unmanaged_atomic_type z_ua(x);
+
+  Kokkos::deep_copy(y, z_ua);
+  check_value(y, 0.0);
+
+  Kokkos::deep_copy(y, 1.0);
+  Kokkos::deep_copy(typename TEST_EXECSPACE::execution_space(), y, z_ua);
+  check_value(y, 0.0);
 }
 }  // namespace Test

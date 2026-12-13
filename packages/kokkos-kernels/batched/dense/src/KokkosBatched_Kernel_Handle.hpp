@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #ifndef KOKKOSKERNELS_KOKKOSBATCHED_KERNEL_HEADER_HPP
 #define KOKKOSKERNELS_KOKKOSBATCHED_KERNEL_HEADER_HPP
@@ -98,10 +85,10 @@ struct TplParams {
 ///                        Note: If the heuristics indicate SIMD views are required for optimal
 ///                              performance, notify the user that SIMD views are required for
 ///                              optimal performance.
-///    
+///
 ///                        Specifies which cmake-enabled TPL algorithm to invoke:
 ///                          TPL algorithms currently SUPPORTED by all batched routines:
-///    
+///
 ///                          TPL algorithms currently UNSUPPORTED by all batched routines:
 ///                            ARMPL    Invoke the ArmPL TPL interface
 ///                            MKL      Invoke the MKL TPL interface
@@ -113,7 +100,7 @@ struct TplParams {
 ///                        Note: If the user selects a TPL, an error will be thrown if:
 ///                                1. The TPL is not enabled via cmake
 ///                                2. The input views do not reside on the host/device as needed
-///    
+///
 ///                        Specifies which kokkos-kernels (KK) algorithm to invoke:
 ///                          KK algorithms currently SUPPORTED   by all KK batched routines:
 ///                            KK_SERIAL       Invoke SerialFUNC     via RangePolicy(BatchSz)
@@ -155,7 +142,7 @@ class BatchedKernelHandle {
       KokkosKernels::Impl::throw_runtime_exception(os.str());
     }
 #endif  // !defined(KOKKOSKERNELS_ENABLE_TPL_ARMPL)
-  };
+  }
 
   int get_kernel_algo_type() const { return _kernelAlgoType; }
 
