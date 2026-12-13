@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #ifndef KOKKOSBATCHED_TRMM_SERIAL_INTERNAL_HPP
 #define KOKKOSBATCHED_TRMM_SERIAL_INTERNAL_HPP
@@ -60,18 +47,14 @@ struct SerialTrmmInternalRightUpper {
                                            /**/ ValueType *KOKKOS_RESTRICT B, const int bs0, const int bs1);
 };
 
-// ech-note: use_unit_diag intentionally ignored for now. Compiler can optimize
-// it out. Assuming that branching logic (especially on GPU) to handle
-// use_unit_diag will use more cycles than simply doing 1.0*B[idx] for the copy
-// if use_unit_diag.
 template <>
 template <typename ScalarType, typename ValueType>
 KOKKOS_INLINE_FUNCTION int SerialTrmmInternalLeftLower<Algo::Trmm::Unblocked>::invoke(
-    const bool /*use_unit_diag*/, const bool do_conj, const int am, const int an, const int bm, const int bn,
+    const bool use_unit_diag, const bool do_conj, const int am, const int an, const int bm, const int bn,
     const ScalarType alpha, const ValueType *KOKKOS_RESTRICT A, const int as0, const int as1,
     /**/ ValueType *KOKKOS_RESTRICT B, const int bs0, const int bs1) {
   const ScalarType one(1.0), zero(0.0);
-  typedef Kokkos::ArithTraits<ValueType> AT;
+  typedef KokkosKernels::ArithTraits<ValueType> AT;
   int left_m  = am;
   int right_n = bn;
   // echo-TODO: See about coniditionally setting conjOp at compile time.
@@ -81,32 +64,37 @@ KOKKOS_INLINE_FUNCTION int SerialTrmmInternalLeftLower<Algo::Trmm::Unblocked>::i
   //}
   // printf("SerialTrmmInternalLeftLower\n");
 
-  auto dotLowerLeftConj = [&](const ValueType *KOKKOS_RESTRICT __A, const int __as0, const int __as1,
-                              const int __left_row, ValueType *KOKKOS_RESTRICT __B, const int __bs0, const int __bs1,
-                              const int __right_col) {
-    auto B_elems   = __left_row;
+  auto dotLowerLeftConj = [&](const ValueType *KOKKOS_RESTRICT _a, const int _as0, const int _as1, const int left_row,
+                              ValueType *KOKKOS_RESTRICT _b, const int _bs0, const int _bs1, const int right_col) {
+    auto B_elems   = left_row;
     ScalarType sum = 0;
 #if defined(KOKKOS_ENABLE_PRAGMA_UNROLL)
 #pragma unroll
 #endif
-    for (int i = 0; i <= B_elems; i++) {
-      // sum += A[left_row, i] * B[i, right_col]
-      sum += AT::conj(__A[__left_row * __as0 + i * __as1]) * __B[i * __bs0 + __bs1 * __right_col];
+    for (int i = 0; i < B_elems; i++) {
+      // sum += _a[left_row, i] * B[i, right_col]
+      sum += AT::conj(_a[left_row * _as0 + i * _as1]) * _b[i * _bs0 + _bs1 * right_col];
     }
+    // Diagonal term: when use_unit_diag, A's diagonal is implicitly 1 and must not be read
+    const auto b_diag = _b[B_elems * _bs0 + _bs1 * right_col];
+    sum += use_unit_diag ? b_diag : AT::conj(_a[left_row * _as0 + B_elems * _as1]) * b_diag;
     return sum;
   };
 
-  auto dotLowerLeft = [&](const ValueType *KOKKOS_RESTRICT __A, const int __as0, const int __as1, const int __left_row,
-                          ValueType *KOKKOS_RESTRICT __B, const int __bs0, const int __bs1, const int __right_col) {
-    auto B_elems   = __left_row;
+  auto dotLowerLeft = [&](const ValueType *KOKKOS_RESTRICT _a, const int _as0, const int _as1, const int left_row,
+                          ValueType *KOKKOS_RESTRICT _b, const int _bs0, const int _bs1, const int right_col) {
+    auto B_elems   = left_row;
     ScalarType sum = 0;
 #if defined(KOKKOS_ENABLE_PRAGMA_UNROLL)
 #pragma unroll
 #endif
-    for (int i = 0; i <= B_elems; i++) {
-      // sum += A[left_row, i] * B[i, right_col]
-      sum += __A[__left_row * __as0 + i * __as1] * __B[i * __bs0 + __bs1 * __right_col];
+    for (int i = 0; i < B_elems; i++) {
+      // sum += _a[left_row, i] * _b[i, right_col]
+      sum += _a[left_row * _as0 + i * _as1] * _b[i * _bs0 + _bs1 * right_col];
     }
+    // Diagonal term: when use_unit_diag, A's diagonal is implicitly 1 and must not be read
+    const auto b_diag = _b[B_elems * _bs0 + _bs1 * right_col];
+    sum += use_unit_diag ? b_diag : _a[left_row * _as0 + B_elems * _as1] * b_diag;
     return sum;
   };
 
@@ -136,18 +124,14 @@ KOKKOS_INLINE_FUNCTION int SerialTrmmInternalLeftLower<Algo::Trmm::Unblocked>::i
   return 0;
 }
 
-// ech-note: use_unit_diag intentionally ignored for now. Compiler can optimize
-// it out. Assuming that branching logic (especially on GPU) to handle
-// use_unit_diag will use more cycles than simply doing 1.0*B[idx] for the copy
-// if use_unit_diag.
 template <>
 template <typename ScalarType, typename ValueType>
 KOKKOS_INLINE_FUNCTION int SerialTrmmInternalRightLower<Algo::Trmm::Unblocked>::invoke(
-    const bool /*use_unit_diag*/, const bool do_conj, const int am, const int an, const int bm, const int bn,
+    const bool use_unit_diag, const bool do_conj, const int am, const int an, const int bm, const int bn,
     const ScalarType alpha, const ValueType *KOKKOS_RESTRICT A, const int as0, const int as1,
     /**/ ValueType *KOKKOS_RESTRICT B, const int bs0, const int bs1) {
   const ScalarType one(1.0), zero(0.0);
-  typedef Kokkos::ArithTraits<ValueType> AT;
+  typedef KokkosKernels::ArithTraits<ValueType> AT;
   int left_m  = bm;
   int right_n = an;
   // echo-TODO: See about coniditionally setting conjOp at compile time.
@@ -159,32 +143,36 @@ KOKKOS_INLINE_FUNCTION int SerialTrmmInternalRightLower<Algo::Trmm::Unblocked>::
   // Lower triangular matrix is on RHS with the base facing down.
   // Everytime we compute a new output row of B, we must shift over to the
   // right by one in A's column to ensure we skip the 0's.
-  auto dotLowerRightConj = [&](const ValueType *KOKKOS_RESTRICT __A, const int __as0, const int __as1, const int __am,
-                               const int __left_row, ValueType *KOKKOS_RESTRICT __B, const int __bs0, const int __bs1,
-                               const int __right_col) {
-    auto B_elems   = __am - 1;
-    ScalarType sum = 0;
+  auto dotLowerRightConj = [&](const ValueType *KOKKOS_RESTRICT _a, const int _as0, const int _as1, const int _am,
+                               const int left_row, ValueType *KOKKOS_RESTRICT _b, const int _bs0, const int _bs1,
+                               const int right_col) {
+    auto B_elems = _am - 1;
+    // Diagonal term: when use_unit_diag, A's diagonal is implicitly 1 and must not be read
+    const auto b_diag = _b[_bs0 * left_row + right_col * _bs1];
+    ScalarType sum    = use_unit_diag ? b_diag : b_diag * AT::conj(_a[right_col * _as0 + right_col * _as1]);
 #if defined(KOKKOS_ENABLE_PRAGMA_UNROLL)
 #pragma unroll
 #endif
-    for (int i = __right_col; i <= B_elems; i++) {
+    for (int i = right_col + 1; i <= B_elems; i++) {
       // sum += B[left_row, i] * A[i, right_col]
-      sum += __B[__bs0 * __left_row + i * __bs1] * AT::conj(__A[i * __as0 + __right_col * __as1]);
+      sum += _b[_bs0 * left_row + i * _bs1] * AT::conj(_a[i * _as0 + right_col * _as1]);
     }
     return sum;
   };
 
-  auto dotLowerRight = [&](const ValueType *KOKKOS_RESTRICT __A, const int __as0, const int __as1, const int __am,
-                           const int __left_row, ValueType *KOKKOS_RESTRICT __B, const int __bs0, const int __bs1,
-                           const int __right_col) {
-    auto B_elems   = __am - 1;
-    ScalarType sum = 0;
+  auto dotLowerRight = [&](const ValueType *KOKKOS_RESTRICT _a, const int _as0, const int _as1, const int _am,
+                           const int left_row, ValueType *KOKKOS_RESTRICT _b, const int _bs0, const int _bs1,
+                           const int right_col) {
+    auto B_elems = _am - 1;
+    // Diagonal term: when use_unit_diag, A's diagonal is implicitly 1 and must not be read
+    const auto b_diag = _b[_bs0 * left_row + right_col * _bs1];
+    ScalarType sum    = use_unit_diag ? b_diag : b_diag * _a[right_col * _as0 + right_col * _as1];
 #if defined(KOKKOS_ENABLE_PRAGMA_UNROLL)
 #pragma unroll
 #endif
-    for (int i = __right_col; i <= B_elems; i++) {
+    for (int i = right_col + 1; i <= B_elems; i++) {
       // sum += B[left_row, i] * A[i, right_col]
-      sum += __B[__bs0 * __left_row + i * __bs1] * __A[i * __as0 + __right_col * __as1];
+      sum += _b[_bs0 * left_row + i * _bs1] * _a[i * _as0 + right_col * _as1];
     }
     return sum;
   };
@@ -218,11 +206,11 @@ KOKKOS_INLINE_FUNCTION int SerialTrmmInternalRightLower<Algo::Trmm::Unblocked>::
 template <>
 template <typename ScalarType, typename ValueType>
 KOKKOS_INLINE_FUNCTION int SerialTrmmInternalLeftUpper<Algo::Trmm::Unblocked>::invoke(
-    const bool /*use_unit_diag*/, const bool do_conj, const int am, const int an, const int bm, const int bn,
+    const bool use_unit_diag, const bool do_conj, const int am, const int an, const int bm, const int bn,
     const ScalarType alpha, const ValueType *KOKKOS_RESTRICT A, const int as0, const int as1,
     /**/ ValueType *KOKKOS_RESTRICT B, const int bs0, const int bs1) {
   const ScalarType one(1.0), zero(0.0);
-  typedef Kokkos::ArithTraits<ValueType> AT;
+  typedef KokkosKernels::ArithTraits<ValueType> AT;
   int left_m  = am;
   int right_n = bn;
   // echo-TODO: See about coniditionally setting conjOp at compile time.
@@ -231,33 +219,36 @@ KOKKOS_INLINE_FUNCTION int SerialTrmmInternalLeftUpper<Algo::Trmm::Unblocked>::i
   //  conjOp = AT::conj;
   //}
 
-  auto dotUpperLeftConj = [&](const ValueType *KOKKOS_RESTRICT __A, const int __as0, const int __as1, const int __an,
-                              const int __left_row, ValueType *KOKKOS_RESTRICT __B, const int __bs0, const int __bs1,
-                              const int __right_col) {
-    auto B_elems   = __an - __left_row - 1;
-    ScalarType sum = 0;
+  auto dotUpperLeftConj = [&](const ValueType *KOKKOS_RESTRICT _a, const int _as0, const int _as1, const int _an,
+                              const int left_row, ValueType *KOKKOS_RESTRICT _b, const int _bs0, const int _bs1,
+                              const int right_col) {
+    auto B_elems = _an - left_row - 1;
+    // Diagonal term: when use_unit_diag, A's diagonal is implicitly 1 and must not be read
+    const auto b_diag = _b[left_row * _bs0 + _bs1 * right_col];
+    ScalarType sum    = use_unit_diag ? b_diag : AT::conj(_a[left_row * _as0 + left_row * _as1]) * b_diag;
 #if defined(KOKKOS_ENABLE_PRAGMA_UNROLL)
 #pragma unroll
 #endif
-    for (int i = 0; i <= B_elems; i++) {
+    for (int i = 1; i <= B_elems; i++) {
       // sum += A[left_row, i+left_row] * B[i+left_row, right_col]
-      sum += AT::conj(__A[__left_row * __as0 + (i + __left_row) * __as1]) *
-             __B[(i + __left_row) * __bs0 + __bs1 * __right_col];
+      sum += AT::conj(_a[left_row * _as0 + (i + left_row) * _as1]) * _b[(i + left_row) * _bs0 + _bs1 * right_col];
     }
     return sum;
   };
 
-  auto dotUpperLeft = [&](const ValueType *KOKKOS_RESTRICT __A, const int __as0, const int __as1, const int __an,
-                          const int __left_row, ValueType *KOKKOS_RESTRICT __B, const int __bs0, const int __bs1,
-                          const int __right_col) {
-    auto B_elems   = __an - __left_row - 1;
-    ScalarType sum = 0;
+  auto dotUpperLeft = [&](const ValueType *KOKKOS_RESTRICT _a, const int _as0, const int _as1, const int _an,
+                          const int left_row, ValueType *KOKKOS_RESTRICT _b, const int _bs0, const int _bs1,
+                          const int right_col) {
+    auto B_elems = _an - left_row - 1;
+    // Diagonal term: when use_unit_diag, A's diagonal is implicitly 1 and must not be read
+    const auto b_diag = _b[left_row * _bs0 + _bs1 * right_col];
+    ScalarType sum    = use_unit_diag ? b_diag : _a[left_row * _as0 + left_row * _as1] * b_diag;
 #if defined(KOKKOS_ENABLE_PRAGMA_UNROLL)
 #pragma unroll
 #endif
-    for (int i = 0; i <= B_elems; i++) {
+    for (int i = 1; i <= B_elems; i++) {
       // sum += A[left_row, i+left_row] * B[i+left_row, right_col]
-      sum += __A[__left_row * __as0 + (i + __left_row) * __as1] * __B[(i + __left_row) * __bs0 + __bs1 * __right_col];
+      sum += _a[left_row * _as0 + (i + left_row) * _as1] * _b[(i + left_row) * _bs0 + _bs1 * right_col];
     }
     return sum;
   };
@@ -291,11 +282,11 @@ KOKKOS_INLINE_FUNCTION int SerialTrmmInternalLeftUpper<Algo::Trmm::Unblocked>::i
 template <>
 template <typename ScalarType, typename ValueType>
 KOKKOS_INLINE_FUNCTION int SerialTrmmInternalRightUpper<Algo::Trmm::Unblocked>::invoke(
-    const bool /*use_unit_diag*/, const bool do_conj, const int am, const int an, const int bm, const int bn,
+    const bool use_unit_diag, const bool do_conj, const int am, const int an, const int bm, const int bn,
     const ScalarType alpha, const ValueType *KOKKOS_RESTRICT A, const int as0, const int as1,
     /**/ ValueType *KOKKOS_RESTRICT B, const int bs0, const int bs1) {
   const ScalarType one(1.0), zero(0.0);
-  typedef Kokkos::ArithTraits<ValueType> AT;
+  typedef KokkosKernels::ArithTraits<ValueType> AT;
   int left_m  = bm;
   int right_n = an;
   // echo-TODO: See about coniditionally setting conjOp at compile time.
@@ -304,32 +295,37 @@ KOKKOS_INLINE_FUNCTION int SerialTrmmInternalRightUpper<Algo::Trmm::Unblocked>::
   //  conjOp = AT::conj;
   //}
 
-  auto dotUpperRightConj = [&](const ValueType *KOKKOS_RESTRICT __A, const int __as0, const int __as1,
-                               const int __left_row, ValueType *KOKKOS_RESTRICT __B, const int __bs0, const int __bs1,
-                               const int __right_col) {
-    auto B_elems   = __right_col;
+  auto dotUpperRightConj = [&](const ValueType *KOKKOS_RESTRICT _a, const int _as0, const int _as1, const int left_row,
+                               ValueType *KOKKOS_RESTRICT _b, const int _bs0, const int _bs1, const int right_col) {
+    auto B_elems   = right_col;
     ScalarType sum = 0;
 #if defined(KOKKOS_ENABLE_PRAGMA_UNROLL)
 #pragma unroll
 #endif
-    for (int i = 0; i <= B_elems; i++) {
+    for (int i = 0; i < B_elems; i++) {
       // sum += B[left_row, i] * A[i, right_col]
-      sum += __B[__left_row * __bs0 + i * __bs1] * AT::conj(__A[i * __as0 + __right_col * __as1]);
+      sum += _b[left_row * _bs0 + i * _bs1] * AT::conj(_a[i * _as0 + right_col * _as1]);
     }
+    // Diagonal term: when use_unit_diag, A's diagonal is implicitly 1 and must not be read
+    const auto b_diag = _b[left_row * _bs0 + B_elems * _bs1];
+    sum += use_unit_diag ? b_diag : b_diag * AT::conj(_a[B_elems * _as0 + right_col * _as1]);
     return sum;
   };
 
-  auto dotUpperRight = [&](const ValueType *KOKKOS_RESTRICT __A, const int __as0, const int __as1, const int __left_row,
-                           ValueType *KOKKOS_RESTRICT __B, const int __bs0, const int __bs1, const int __right_col) {
-    auto B_elems   = __right_col;
+  auto dotUpperRight = [&](const ValueType *KOKKOS_RESTRICT _a, const int _as0, const int _as1, const int left_row,
+                           ValueType *KOKKOS_RESTRICT _b, const int _bs0, const int _bs1, const int right_col) {
+    auto B_elems   = right_col;
     ScalarType sum = 0;
 #if defined(KOKKOS_ENABLE_PRAGMA_UNROLL)
 #pragma unroll
 #endif
-    for (int i = 0; i <= B_elems; i++) {
+    for (int i = 0; i < B_elems; i++) {
       // sum += B[left_row, i] * A[i, right_col]
-      sum += __B[__left_row * __bs0 + i * __bs1] * __A[i * __as0 + __right_col * __as1];
+      sum += _b[left_row * _bs0 + i * _bs1] * _a[i * _as0 + right_col * _as1];
     }
+    // Diagonal term: when use_unit_diag, A's diagonal is implicitly 1 and must not be read
+    const auto b_diag = _b[left_row * _bs0 + B_elems * _bs1];
+    sum += use_unit_diag ? b_diag : b_diag * _a[B_elems * _as0 + right_col * _as1];
     return sum;
   };
 

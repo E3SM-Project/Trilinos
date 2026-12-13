@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #ifndef KOKKOSBATCHED_TRTRI_SERIAL_INTERNAL_HPP
 #define KOKKOSBATCHED_TRTRI_SERIAL_INTERNAL_HPP
@@ -56,7 +43,8 @@ KOKKOS_INLINE_FUNCTION int SerialTrtriInternalLower<Algo::Trtri::Unblocked>::inv
 #pragma unroll
 #endif
   for (int i = am - 1; i >= 0; --i) {
-    A[i * as0 + i * as1] = one / A[i * as0 + i * as1];
+    // With a unit diagonal, A's diagonal entries are implicitly 1 and are neither read nor written
+    if (!use_unit_diag) A[i * as0 + i * as1] = one / A[i * as0 + i * as1];
 
     if (i < am - 1) {
       if (use_unit_diag)
@@ -103,7 +91,8 @@ KOKKOS_INLINE_FUNCTION int SerialTrtriInternalUpper<Algo::Trtri::Unblocked>::inv
 #pragma unroll
 #endif
   for (int i = 0; i < am; ++i) {
-    A[i * as0 + i * as1] = one / A[i * as0 + i * as1];
+    // With a unit diagonal, A's diagonal entries are implicitly 1 and are neither read nor written
+    if (!use_unit_diag) A[i * as0 + i * as1] = one / A[i * as0 + i * as1];
 
     if (i > 0) {
       if (use_unit_diag)
