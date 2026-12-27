@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #ifndef KOKKOS_CLOCKTIC_HPP
 #define KOKKOS_CLOCKTIC_HPP
@@ -20,8 +7,9 @@
 #include <Kokkos_Macros.hpp>
 #include <stdint.h>
 #include <chrono>
-#ifdef KOKKOS_ENABLE_OPENMPTARGET
-#include <omp.h>
+
+#ifdef KOKKOS_ENABLE_NEXTSILICON
+#include <nextapi/intrinsics.h>
 #endif
 
 // To use OpenCL(TM) built-in intrinsics inside kernels, we have to
@@ -56,16 +44,16 @@ KOKKOS_IMPL_DEVICE_FUNCTION inline uint64_t clock_tic_device() noexcept {
   // Return value of 64-bit hi-res clock register.
   return clock64();
 
+#elif defined(KOKKOS_ENABLE_NEXTSILICON)
+
+  return __next_get_grid_timestamp_counter();
+
 // FIXME_SYCL We can only return something useful for Intel GPUs and with RDC
 #elif defined(KOKKOS_ENABLE_SYCL) &&                       \
     defined(KOKKOS_ENABLE_SYCL_RELOCATABLE_DEVICE_CODE) && \
     defined(KOKKOS_ARCH_INTEL_GPU) && defined(__SYCL_DEVICE_ONLY__)
 
   return intel_get_cycle_counter();
-
-#elif defined(KOKKOS_ENABLE_OPENMPTARGET)
-
-  return omp_get_wtime() * 1.e9;
 
 #else
 
@@ -125,6 +113,7 @@ KOKKOS_FORCEINLINE_FUNCTION
 uint64_t clock_tic() noexcept {
   KOKKOS_IF_ON_DEVICE((return clock_tic_device();))
   KOKKOS_IF_ON_HOST((return clock_tic_host();))
+  KOKKOS_IMPL_UNREACHABLE();
 }
 
 }  // namespace Impl

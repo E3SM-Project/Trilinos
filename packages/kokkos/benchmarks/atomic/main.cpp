@@ -1,20 +1,12 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
+#include <Kokkos_Macros.hpp>
+#ifdef KOKKOS_ENABLE_EXPERIMENTAL_CXX20_MODULES
+import kokkos.core;
+#else
 #include <Kokkos_Core.hpp>
+#endif
 #include <Kokkos_Timer.hpp>
 #include <Kokkos_Random.hpp>
 
@@ -60,7 +52,7 @@ double test_no_atomic(int L, int N, int M, int K, int R,
   return time;
 }
 
-int main(int argc, char* argv[]) {
+int main(int argc, char* argv[]) {  // NOLINT(bugprone-exception-escape)
   Kokkos::initialize(argc, argv);
   {
     if (argc < 8) {
@@ -76,7 +68,11 @@ int main(int argc, char* argv[]) {
       printf("       2 - long\n");
       printf("       3 - float\n");
       printf("       4 - double\n");
+      // FIXME_OPENACC OpenACC backend does not currently support
+      // atomic operations with complex<double>.
+#ifndef KOKKOS_ENABLE_OPENACC
       printf("       5 - complex<double>\n");
+#endif
       printf("Example Input GPU:\n");
       printf("  Histogram : 1000000 1000 1 1000 1 10 1\n");
       printf("  MD Force : 100000 100000 100 1000 20 10 4\n");
@@ -101,23 +97,35 @@ int main(int argc, char* argv[]) {
     if (type == 2) time = test_atomic<long>(L, N, M, K, R, offsets);
     if (type == 3) time = test_atomic<float>(L, N, M, K, R, offsets);
     if (type == 4) time = test_atomic<double>(L, N, M, K, R, offsets);
+      // FIXME_OPENACC OpenACC backend does not currently support
+      // atomic operations with complex<double>.
+#ifndef KOKKOS_ENABLE_OPENACC
     if (type == 5)
       time = test_atomic<Kokkos::complex<double> >(L, N, M, K, R, offsets);
+#endif
 
     double time2 = 1;
     if (type == 1) time2 = test_no_atomic<int>(L, N, M, K, R, offsets);
     if (type == 2) time2 = test_no_atomic<long>(L, N, M, K, R, offsets);
     if (type == 3) time2 = test_no_atomic<float>(L, N, M, K, R, offsets);
     if (type == 4) time2 = test_no_atomic<double>(L, N, M, K, R, offsets);
+      // FIXME_OPENACC OpenACC backend does not currently support
+      // atomic operations with complex<double>.
+#ifndef KOKKOS_ENABLE_OPENACC
     if (type == 5)
       time2 = test_no_atomic<Kokkos::complex<double> >(L, N, M, K, R, offsets);
+#endif
 
     int size = 0;
     if (type == 1) size = sizeof(int);
     if (type == 2) size = sizeof(long);
     if (type == 3) size = sizeof(float);
     if (type == 4) size = sizeof(double);
+      // FIXME_OPENACC OpenACC backend does not currently support
+      // atomic operations with complex<double>.
+#ifndef KOKKOS_ENABLE_OPENACC
     if (type == 5) size = sizeof(Kokkos::complex<double>);
+#endif
 
     printf("%i\n", size);
     printf(

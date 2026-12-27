@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
+
 kokkos_add_example_directories(01_hello_world)
 kokkos_add_example_directories(02_simple_reduce)
 kokkos_add_example_directories(03_simple_view)
@@ -6,6 +9,7 @@ kokkos_add_example_directories(05_simple_atomics)
 kokkos_add_example_directories(06_simple_mdrangepolicy)
 kokkos_add_example_directories(Advanced_Views)
 kokkos_add_example_directories(Algorithms)
+kokkos_add_example_directories(Debugging)
 kokkos_add_example_directories(Hierarchical_Parallelism)
 kokkos_add_example_directories(launch_bounds)
 

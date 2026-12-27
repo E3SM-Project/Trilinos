@@ -1,20 +1,10 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #include <Kokkos_Macros.hpp>
+#include <desul/atomics.hpp>
+
+#include <type_traits>
 
 #if defined(KOKKOS_ATOMIC_HPP) && !defined(KOKKOS_VOLATILE_LOAD_HPP)
 #define KOKKOS_VOLATILE_LOAD_HPP
@@ -34,6 +24,23 @@ namespace Kokkos {
 
 //----------------------------------------------------------------------------
 
+// FIXME_SYCL use old compare and swap way of storing value as we saw that
+// otherwise the volatile load will not be honored correctly
+#if defined KOKKOS_ENABLE_SYCL
+template <typename T>
+KOKKOS_FORCEINLINE_FUNCTION T volatile_load(T const volatile* const src_ptr) {
+  KOKKOS_IF_ON_HOST(
+      (return desul::Impl::host_atomic_fetch_oper(
+                  desul::Impl::_load_fetch_operator<T, const T>(),
+                  const_cast<T*>(src_ptr), T(), desul::MemoryOrderRelaxed(),
+                  desul::MemoryScopeDevice());))
+  KOKKOS_IF_ON_DEVICE(
+      (return desul::Impl::device_atomic_fetch_oper(
+                  desul::Impl::_load_fetch_operator<T, const T>(),
+                  const_cast<T*>(src_ptr), T(), desul::MemoryOrderRelaxed(),
+                  desul::MemoryScopeDevice());))
+}
+#else
 template <typename T>
 KOKKOS_FORCEINLINE_FUNCTION T volatile_load(T const volatile* const src_ptr) {
   typedef uint64_t KOKKOS_IMPL_MAY_ALIAS T64;  // NOLINT(modernize-use-using)
@@ -43,9 +50,9 @@ KOKKOS_FORCEINLINE_FUNCTION T volatile_load(T const volatile* const src_ptr) {
 
   enum {
     NUM_8  = sizeof(T),
-    NUM_16 = NUM_8 / 2,
-    NUM_32 = NUM_8 / 4,
-    NUM_64 = NUM_8 / 8
+    NUM_16 = (alignof(T) % 2 == 0) ? (NUM_8 / 2) : 0,
+    NUM_32 = (alignof(T) % 4 == 0) ? (NUM_8 / 4) : 0,
+    NUM_64 = (alignof(T) % 8 == 0) ? (NUM_8 / 8) : 0
   };
 
   union {
@@ -70,20 +77,21 @@ KOKKOS_FORCEINLINE_FUNCTION T volatile_load(T const volatile* const src_ptr) {
     dst.ptr64[i] = src.ptr64[i];
   }
 
-  if (NUM_64 * 2 < NUM_32) {
-    dst.ptr32[NUM_64 * 2] = src.ptr32[NUM_64 * 2];
+  for (int i = NUM_64 * 2; i < NUM_32; ++i) {
+    dst.ptr32[i] = src.ptr32[i];
   }
 
-  if (NUM_32 * 2 < NUM_16) {
-    dst.ptr16[NUM_32 * 2] = src.ptr16[NUM_32 * 2];
+  for (int i = NUM_32 * 2; i < NUM_16; ++i) {
+    dst.ptr16[i] = src.ptr16[i];
   }
 
-  if (NUM_16 * 2 < NUM_8) {
-    dst.ptr8[NUM_16 * 2] = src.ptr8[NUM_16 * 2];
+  for (int i = NUM_16 * 2; i < NUM_8; ++i) {
+    dst.ptr8[i] = src.ptr8[i];
   }
 
   return result;
 }
+#endif
 
 template <typename T>
 KOKKOS_FORCEINLINE_FUNCTION void volatile_store(
@@ -95,9 +103,9 @@ KOKKOS_FORCEINLINE_FUNCTION void volatile_store(
 
   enum {
     NUM_8  = sizeof(T),
-    NUM_16 = NUM_8 / 2,
-    NUM_32 = NUM_8 / 4,
-    NUM_64 = NUM_8 / 8
+    NUM_16 = (alignof(T) % 2 == 0) ? (NUM_8 / 2) : 0,
+    NUM_32 = (alignof(T) % 4 == 0) ? (NUM_8 / 4) : 0,
+    NUM_64 = (alignof(T) % 8 == 0) ? (NUM_8 / 8) : 0
   };
 
   union {
@@ -120,16 +128,16 @@ KOKKOS_FORCEINLINE_FUNCTION void volatile_store(
     dst.ptr64[i] = src.ptr64[i];
   }
 
-  if (NUM_64 * 2 < NUM_32) {
-    dst.ptr32[NUM_64 * 2] = src.ptr32[NUM_64 * 2];
+  for (int i = NUM_64 * 2; i < NUM_32; ++i) {
+    dst.ptr32[i] = src.ptr32[i];
   }
 
-  if (NUM_32 * 2 < NUM_16) {
-    dst.ptr16[NUM_32 * 2] = src.ptr16[NUM_32 * 2];
+  for (int i = NUM_32 * 2; i < NUM_16; ++i) {
+    dst.ptr16[i] = src.ptr16[i];
   }
 
-  if (NUM_16 * 2 < NUM_8) {
-    dst.ptr8[NUM_16 * 2] = src.ptr8[NUM_16 * 2];
+  for (int i = NUM_16 * 2; i < NUM_8; ++i) {
+    dst.ptr8[i] = src.ptr8[i];
   }
 }
 
@@ -143,9 +151,9 @@ KOKKOS_FORCEINLINE_FUNCTION void volatile_store(T volatile* const dst_ptr,
 
   enum {
     NUM_8  = sizeof(T),
-    NUM_16 = NUM_8 / 2,
-    NUM_32 = NUM_8 / 4,
-    NUM_64 = NUM_8 / 8
+    NUM_16 = (alignof(T) % 2 == 0) ? (NUM_8 / 2) : 0,
+    NUM_32 = (alignof(T) % 4 == 0) ? (NUM_8 / 4) : 0,
+    NUM_64 = (alignof(T) % 8 == 0) ? (NUM_8 / 8) : 0
   };
 
   union {
@@ -168,16 +176,16 @@ KOKKOS_FORCEINLINE_FUNCTION void volatile_store(T volatile* const dst_ptr,
     dst.ptr64[i] = src.ptr64[i];
   }
 
-  if (NUM_64 * 2 < NUM_32) {
-    dst.ptr32[NUM_64 * 2] = src.ptr32[NUM_64 * 2];
+  for (int i = NUM_64 * 2; i < NUM_32; ++i) {
+    dst.ptr32[i] = src.ptr32[i];
   }
 
-  if (NUM_32 * 2 < NUM_16) {
-    dst.ptr16[NUM_32 * 2] = src.ptr16[NUM_32 * 2];
+  for (int i = NUM_32 * 2; i < NUM_16; ++i) {
+    dst.ptr16[i] = src.ptr16[i];
   }
 
-  if (NUM_16 * 2 < NUM_8) {
-    dst.ptr8[NUM_16 * 2] = src.ptr8[NUM_16 * 2];
+  for (int i = NUM_16 * 2; i < NUM_8; ++i) {
+    dst.ptr8[i] = src.ptr8[i];
   }
 }
 

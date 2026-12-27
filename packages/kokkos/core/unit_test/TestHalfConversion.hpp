@@ -1,67 +1,78 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #ifndef TESTHALFCONVERSION_HPP_
 #define TESTHALFCONVERSION_HPP_
+
 namespace Test {
 
 template <class T>
 void test_half_conversion_type() {
-  double epsilon                 = KOKKOS_HALF_T_IS_FLOAT ? 0.0000003 : 0.0003;
-  T base                         = static_cast<T>(3.3);
-  Kokkos::Experimental::half_t a = Kokkos::Experimental::cast_to_half(base);
-  T b                            = Kokkos::Experimental::cast_from_half<T>(a);
-  ASSERT_LT((double(b - base) / double(base)), epsilon);
+  // When truncating mantissa to 10bits (like f16), 3.3 becomes 3.298828125
+  // 3.3 - 3.298828125 < 1.1719e-3, so conversion error should be smaller
+  double epsilon = KOKKOS_HALF_T_IS_FLOAT ? 3e-7 : 1.1719e-3;
+  Kokkos::Array<T, 5> test_values({T(0), T(.1), T(3.3)});
+  for (T test_value : test_values) {
+    Kokkos::Experimental::half_t a =
+        Kokkos::Experimental::cast_to_half(test_value);
+    T b = Kokkos::Experimental::cast_from_half<T>(a);
+    ASSERT_NEAR(b, test_value, epsilon);
+  }
 
-  Kokkos::View<T> b_v("b_v");
+  using MemorySpace = typename TEST_EXECSPACE::memory_space;
+
+  auto test_values_device = Kokkos::create_mirror_view_and_copy(
+      MemorySpace{}, Kokkos::View<T*, Kokkos::HostSpace>(test_values.data(),
+                                                         test_values.size()));
+  Kokkos::View<T*, MemorySpace> b_v("b_v", test_values.size());
   Kokkos::parallel_for(
-      "TestHalfConversion", 1, KOKKOS_LAMBDA(int) {
+      "TestHalfConversion", test_values.size(), KOKKOS_LAMBDA(int i) {
         Kokkos::Experimental::half_t d_a =
-            Kokkos::Experimental::cast_to_half(base);
-        b_v() = Kokkos::Experimental::cast_from_half<T>(d_a);
+            Kokkos::Experimental::cast_to_half(test_values_device(i));
+        b_v(i) = Kokkos::Experimental::cast_from_half<T>(d_a);
       });
 
-  Kokkos::deep_copy(b, b_v);
-  ASSERT_LT((double(b - base) / double(base)), epsilon);
+  auto results_host = Kokkos::create_mirror_view_and_copy(b_v);
+  for (unsigned int i = 0; i < test_values.size(); ++i)
+    ASSERT_NEAR(results_host(i), test_values[i], epsilon);
 }
 
 template <class T>
 void test_bhalf_conversion_type() {
-  double epsilon = KOKKOS_BHALF_T_IS_FLOAT ? 0.0000003 : 0.0003;
-  T base         = static_cast<T>(3.3);
-  Kokkos::Experimental::bhalf_t a = Kokkos::Experimental::cast_to_bhalf(base);
-  T b                             = Kokkos::Experimental::cast_from_bhalf<T>(a);
-  ASSERT_LT((double(b - base) / double(base)), epsilon);
+  // When truncating mantissa to 7bits (like b16), 3.3 becomes 3.296875
+  // 3.3 - 3.296875 < 3.125e-3, so conversion error should be smaller
+  double epsilon = KOKKOS_BHALF_T_IS_FLOAT ? 3e-7 : 3.125e-3;
+  Kokkos::Array<T, 5> test_values({T(0), T(.1), T(3.3)});
+  for (T test_value : test_values) {
+    Kokkos::Experimental::bhalf_t a =
+        Kokkos::Experimental::cast_to_bhalf(test_value);
+    T b = Kokkos::Experimental::cast_from_bhalf<T>(a);
+    ASSERT_NEAR(b, test_value, epsilon);
+  }
 
-  Kokkos::View<T> b_v("b_v");
+  using MemorySpace = typename TEST_EXECSPACE::memory_space;
+
+  auto test_values_device = Kokkos::create_mirror_view_and_copy(
+      MemorySpace{}, Kokkos::View<T*, Kokkos::HostSpace>(test_values.data(),
+                                                         test_values.size()));
+  Kokkos::View<T*, MemorySpace> b_v("b_v", test_values.size());
   Kokkos::parallel_for(
-      "TestHalfConversion", 1, KOKKOS_LAMBDA(int) {
+      "TestHalfConversion", test_values.size(), KOKKOS_LAMBDA(int i) {
         Kokkos::Experimental::bhalf_t d_a =
-            Kokkos::Experimental::cast_to_bhalf(base);
-        b_v() = Kokkos::Experimental::cast_from_bhalf<T>(d_a);
+            Kokkos::Experimental::cast_to_bhalf(test_values_device(i));
+        b_v(i) = Kokkos::Experimental::cast_from_bhalf<T>(d_a);
       });
 
-  Kokkos::deep_copy(b, b_v);
-  ASSERT_LT((double(b - base) / double(base)), epsilon);
+  auto results_host = Kokkos::create_mirror_view_and_copy(b_v);
+  for (unsigned int i = 0; i < test_values.size(); ++i)
+    ASSERT_NEAR(results_host(i), test_values[i], epsilon);
 }
 
 void test_half_conversion() {
   test_half_conversion_type<float>();
   test_half_conversion_type<double>();
   test_half_conversion_type<short>();
+  test_half_conversion_type<bool>();
   test_half_conversion_type<int>();
   test_half_conversion_type<long>();
   test_half_conversion_type<long long>();
@@ -75,6 +86,7 @@ void test_bhalf_conversion() {
   test_bhalf_conversion_type<float>();
   test_bhalf_conversion_type<double>();
   test_bhalf_conversion_type<short>();
+  test_bhalf_conversion_type<bool>();
   test_bhalf_conversion_type<int>();
   test_bhalf_conversion_type<long>();
   test_bhalf_conversion_type<long long>();

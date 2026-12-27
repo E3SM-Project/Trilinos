@@ -1,22 +1,16 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #include <impl/Kokkos_HostSharedPtr.hpp>
 
 #include <gtest/gtest.h>
+
+#include <array>
+// FIXME_GCC gcc-10 doesn't have latch
+#if __has_include(<latch>)
+#include <latch>
+#endif
+#include <thread>
 
 using Kokkos::Impl::HostSharedPtr;
 
@@ -105,7 +99,7 @@ TEST(TEST_CATEGORY, host_shared_ptr_get) {
     T i;
     HostSharedPtr<T> p1(&i, [](T*) {});
     HostSharedPtr<T> p2(std::move(p1));  // move construction
-    EXPECT_EQ(p1.get(), nullptr);
+    EXPECT_EQ(p1.get(), nullptr);        // NOLINT(bugprone-use-after-move)
     EXPECT_EQ(p2.get(), &i);
   }
   {
@@ -120,8 +114,47 @@ TEST(TEST_CATEGORY, host_shared_ptr_get) {
     T i;
     HostSharedPtr<T> p1(&i, [](T*) {});
     HostSharedPtr<T> p2;
-    p2 = std::move(p1);  // move assignment
-    EXPECT_EQ(p1.get(), nullptr);
+    p2 = std::move(p1);            // move assignment
+    EXPECT_EQ(p1.get(), nullptr);  // NOLINT(bugprone-use-after-move)
     EXPECT_EQ(p2.get(), &i);
   }
 }
+
+// FIXME_GCC gcc-10 doesn't have latch
+#if __has_include(<latch>)
+TEST(TEST_CATEGORY, host_shared_ptr_use_count_under_contention) {
+  const HostSharedPtr<int> hsp{new int(42)};
+
+  constexpr std::size_t num_threads = 2;
+
+  std::latch all_copied{num_threads};
+  std::latch release{1};
+
+// FIXME_APPLECC
+#if defined(__cpp_lib_jthread) && __cpp_lib_jthread >= 201911L
+  using thread_t = std::jthread;
+#else
+#define KOKKOS_TEST_WORKAROUND_JTHREAD_NOT_AVAILABLE
+  using thread_t = std::thread;
+#endif
+  std::array<thread_t, num_threads> threads;
+  for (auto& thread : threads)
+    thread = thread_t([&] {
+      // NOLINTNEXTLINE(performance-unnecessary-copy-initialization)
+      const auto l_c = hsp;
+      all_copied.count_down();
+      EXPECT_GE(l_c.use_count(), 2);
+      release.wait();
+    });
+  all_copied.wait();
+
+  EXPECT_EQ(hsp.use_count(), 1 + num_threads);
+
+  release.count_down();
+
+// FIXME_APPLECC
+#if defined(KOKKOS_TEST_WORKAROUND_JTHREAD_NOT_AVAILABLE)
+  for (auto& thread : threads) thread.join();
+#endif
+}
+#endif
