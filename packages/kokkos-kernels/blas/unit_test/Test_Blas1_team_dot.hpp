@@ -1,23 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
-// Note: Luc Berger-Vergiat 04/14/21
-//       This tests uses KOKKOS_LAMBDA so we need
-//       to make sure that these are enabled in
-//       the CUDA backend before including this test.
-#if !defined(TEST_CUDA_BLAS_CPP) || defined(KOKKOS_ENABLE_CUDA_LAMBDA)
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #include <gtest/gtest.h>
 #include <Kokkos_Core.hpp>
@@ -40,13 +22,14 @@ void impl_test_team_dot(int N) {
   typedef typename ViewTypeA::value_type ScalarA;
   typedef typename ViewTypeB::value_type ScalarB;
 
-  view_stride_adapter<ViewTypeA> a("a", N);
-  view_stride_adapter<ViewTypeB> b("b", N);
+  TestUtils::view_stride_adapter<ViewTypeA> a("a", N);
+  TestUtils::view_stride_adapter<ViewTypeB> b("b", N);
 
   Kokkos::Random_XorShift64_Pool<execution_space> rand_pool(13718);
 
-  Kokkos::fill_random(a.d_view, rand_pool, ScalarA(10));
-  Kokkos::fill_random(b.d_view, rand_pool, ScalarB(10));
+  double randMag = TestUtils::is_half_v<ScalarA> ? 1.0 : 10.0;
+  Kokkos::fill_random(a.d_view, rand_pool, ScalarA(randMag));
+  Kokkos::fill_random(b.d_view, rand_pool, ScalarB(randMag));
 
   Kokkos::deep_copy(a.h_base, a.d_base);
   Kokkos::deep_copy(b.h_base, b.d_base);
@@ -73,7 +56,7 @@ void impl_test_team_dot(int N) {
   Kokkos::deep_copy(r, d_r);
   for (int k = 0; k < M; k++) nonconst_nonconst_result += r(k);
 
-  double eps = std::is_same<ScalarA, float>::value ? 2 * 1e-5 : 1e-7;
+  double eps = TestUtils::selectEpsilonForScalarType<ScalarA>(1e-7, 2e-5, 0.1);
   EXPECT_NEAR_KK(nonconst_nonconst_result, expected_result, eps * expected_result);
 
   ScalarA const_const_result = 0;
@@ -142,13 +125,14 @@ void impl_test_team_dot_mv(int N, int K) {
   typedef typename ViewTypeA::value_type ScalarA;
   typedef typename ViewTypeB::value_type ScalarB;
 
-  view_stride_adapter<ViewTypeA> a("A", N, K);
-  view_stride_adapter<ViewTypeB> b("B", N, K);
+  TestUtils::view_stride_adapter<ViewTypeA> a("A", N, K);
+  TestUtils::view_stride_adapter<ViewTypeB> b("B", N, K);
 
   Kokkos::Random_XorShift64_Pool<execution_space> rand_pool(13718);
 
-  Kokkos::fill_random(a.d_view, rand_pool, ScalarA(10));
-  Kokkos::fill_random(b.d_view, rand_pool, ScalarB(10));
+  double randMag = TestUtils::is_half_v<ScalarA> ? 1.0 : 10.0;
+  Kokkos::fill_random(a.d_view, rand_pool, ScalarA(randMag));
+  Kokkos::fill_random(b.d_view, rand_pool, ScalarB(randMag));
 
   Kokkos::deep_copy(a.h_base, a.d_base);
   Kokkos::deep_copy(b.h_base, b.d_base);
@@ -159,7 +143,7 @@ void impl_test_team_dot_mv(int N, int K) {
     for (int i = 0; i < N; i++) expected_result[j] += a.h_view(i, j) * b.h_view(i, j);
   }
 
-  double eps = std::is_same<ScalarA, float>::value ? 2 * 1e-5 : 1e-7;
+  double eps = TestUtils::selectEpsilonForScalarType<ScalarA>(1e-7, 2e-5, 0.1);
 
   Kokkos::View<ScalarB *, Kokkos::HostSpace> r("Dot::Result", K);
   Kokkos::View<ScalarB *, Device> d_r("Dot::Result", K);
@@ -329,6 +313,16 @@ TEST_F(TestCategory, team_dot_int) { test_team_dot<int, int, TestDevice>(); }
 TEST_F(TestCategory, team_dot_mv_int) { test_team_dot_mv<int, int, TestDevice>(); }
 #endif
 
+#if defined(KOKKOSKERNELS_INST_HALF) || \
+    (!defined(KOKKOSKERNELS_ETI_ONLY) && !defined(KOKKOSKERNELS_IMPL_CHECK_ETI_CALLS) && !KOKKOS_HALF_T_IS_FLOAT)
+TEST_F(TestCategory, team_dot_half) {
+  test_team_dot<Kokkos::Experimental::half_t, Kokkos::Experimental::half_t, TestDevice>();
+}
+TEST_F(TestCategory, team_dot_mv_half) {
+  test_team_dot_mv<Kokkos::Experimental::half_t, Kokkos::Experimental::half_t, TestDevice>();
+}
+#endif
+
 /*#if !defined(KOKKOSKERNELS_ETI_ONLY) &&
 !defined(KOKKOSKERNELS_IMPL_CHECK_ETI_CALLS) TEST_F( TestCategory,
 team_dot_double_int ) { test_team_dot<double,int,TestDevice> ();
@@ -337,5 +331,3 @@ TEST_F( TestCategory, team_dot_mv_double_int ) {
     test_team_dot_mv<double,int,TestDevice> ();
 }
 #endif*/
-
-#endif  // Check for lambda availability in CUDA backend

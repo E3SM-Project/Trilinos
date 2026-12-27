@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 /// \author Kyungjoo Kim (kyukim@sandia.gov)
 
 // #define __KOKKOSBATCHED_INTEL_MKL__
@@ -69,9 +56,7 @@ void Gemv(const int NN) {
   const int N                = NN / VectorLength;
 
   {
-    std::string value_type_name;
-    if (std::is_same<value_type, double>::value) value_type_name = "double";
-    if (std::is_same<value_type, Kokkos::complex<double> >::value) value_type_name = "Kokkos::complex<double>";
+    std::string value_type_name = KokkosKernels::ArithTraits<value_type>::name();
 
 #if defined(__AVX512F__)
     std::cout << "AVX512 is defined: datatype " << value_type_name << " a vector length " << VectorLength << "\n";
@@ -132,8 +117,8 @@ void Gemv(const int NN) {
                 auto xx = Kokkos::subview(x, k, j, Kokkos::ALL());
                 auto yy = Kokkos::subview(y, k, j, Kokkos::ALL());
 
-                cblas_dgemv(CblasRowMajor, CblasNoTrans, BlkSize, BlkSize, 1.0, (double*)aa.data(), aa.stride_0(),
-                            (double*)xx.data(), xx.stride_0(), 1.0, (double*)yy.data(), yy.stride_0());
+                cblas_dgemv(CblasRowMajor, CblasNoTrans, BlkSize, BlkSize, 1.0, (double*)aa.data(), aa.stride(0),
+                            (double*)xx.data(), xx.stride(0), 1.0, (double*)yy.data(), yy.stride(0));
               }
             });
 
@@ -195,7 +180,7 @@ void Gemv(const int NN) {
       for (int i = 0, iend = yref.extent(0); i < iend; ++i)
         for (int j = 0, jend = yref.extent(1); j < jend; ++j)
           for (int k = 0, kend = yref.extent(2); k < kend; ++k)
-            diff += Kokkos::ArithTraits<value_type>::abs(yref(i, j, k) - y(i, j, k));
+            diff += KokkosKernels::ArithTraits<value_type>::abs(yref(i, j, k) - y(i, j, k));
 
       std::cout << std::setw(12) << "Plain"
                 << " BlkSize = " << std::setw(3) << BlkSize << " NumVecs = " << std::setw(3) << NumVecs
@@ -259,7 +244,8 @@ void Gemv(const int NN) {
       for (int i = 0, iend = yref.extent(0); i < iend; ++i)
         for (int j = 0, jend = yref.extent(1); j < jend; ++j)
           for (int k = 0, kend = yref.extent(2); k < kend; ++k)
-            diff += Kokkos::ArithTraits<value_type>::abs(yref(i, j, k) - y(i / VectorLength, j, k)[i % VectorLength]);
+            diff += KokkosKernels::ArithTraits<value_type>::abs(yref(i, j, k) -
+                                                                y(i / VectorLength, j, k)[i % VectorLength]);
 
       std::cout << std::setw(12) << "Serial SIMD"
                 << " BlkSize = " << std::setw(3) << BlkSize << " NumVecs = " << std::setw(3) << NumVecs

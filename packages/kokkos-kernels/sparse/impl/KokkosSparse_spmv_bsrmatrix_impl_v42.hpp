@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #ifndef KOKKOSSPARSE_BSRMATRIX_SPMV_IMPL_V42_HPP
 #define KOKKOSSPARSE_BSRMATRIX_SPMV_IMPL_V42_HPP
@@ -52,9 +39,9 @@ class BsrSpmvV42NonTrans {
     const a_ordinal_type row  = k % y_.extent(0);
 
     // scale by beta
-    if (0 == beta_) {
+    if (KokkosKernels::ArithTraits<Beta>::zero() == beta_) {
       y_(row, irhs) = 0;  // convert NaN to 0
-    } else if (1 != beta_) {
+    } else if (KokkosKernels::ArithTraits<Beta>::one() != beta_) {
       y_(row, irhs) *= beta_;
     }
 
@@ -67,7 +54,7 @@ class BsrSpmvV42NonTrans {
       blocksz = BLOCK_SIZE;
     }
 
-    if (0 != alpha_) {
+    if (KokkosKernels::ArithTraits<Alpha>::zero() != alpha_) {
       const a_ordinal_type blockRow = row / blocksz;
       const a_ordinal_type lclrow   = row % blocksz;
       y_value_type accum            = 0;
