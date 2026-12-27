@@ -12,6 +12,7 @@ SPDX-License-Identifier: (BSD-3-Clause)
 #include <desul/atomics/Adapt_SYCL.hpp>
 #include <desul/atomics/Common.hpp>
 #include <desul/atomics/Lock_Array_SYCL.hpp>
+#include <desul/atomics/Lock_Free_Types_SYCL.hpp>
 #include <desul/atomics/Thread_Fence_SYCL.hpp>
 
 // FIXME_SYCL SYCL2020 dictates that <sycl/sycl.hpp> is the header to include
@@ -72,16 +73,16 @@ std::enable_if_t<sizeof(T) == 8, T> device_atomic_exchange(T* const dest,
   sycl_atomic_ref<unsigned long long int, MemoryOrder, MemoryScope> dest_ref(
       *reinterpret_cast<unsigned long long int*>(dest));
   unsigned long long int return_val =
-      dest_ref.exchange(reinterpret_cast<unsigned long long int&>(value));
+      dest_ref.exchange(*reinterpret_cast<unsigned long long int*>(&value));
   return reinterpret_cast<T&>(return_val);
 }
 
 template <class T, class MemoryOrder, class MemoryScope>
-std::enable_if_t<(sizeof(T) != 8) && (sizeof(T) != 4), T>
-device_atomic_compare_exchange(
+std::enable_if_t<!device_atomic_always_lock_free<T>, T> device_atomic_compare_exchange(
     T* const dest, T compare, T value, MemoryOrder, MemoryScope scope) {
   // This is a way to avoid deadlock in a subgroup
   T return_val;
+#ifdef SYCL_EXT_ONEAPI_FREE_FUNCTION_QUERIES
   int done = 0;
 #if defined(__INTEL_LLVM_COMPILER) && __INTEL_LLVM_COMPILER >= 20250000
   auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
@@ -109,14 +110,18 @@ device_atomic_compare_exchange(
     }
     done_active = group_ballot(sg, done);
   }
+#else
+  assert(false);
+#endif
   return return_val;
 }
 
 template <class T, class MemoryOrder, class MemoryScope>
-std::enable_if_t<(sizeof(T) != 8) && (sizeof(T) != 4), T> device_atomic_exchange(
+std::enable_if_t<!device_atomic_always_lock_free<T>, T> device_atomic_exchange(
     T* const dest, T value, MemoryOrder, MemoryScope scope) {
   // This is a way to avoid deadlock in a subgroup
   T return_val;
+#ifdef SYCL_EXT_ONEAPI_FREE_FUNCTION_QUERIES
   int done = 0;
 #if defined(__INTEL_LLVM_COMPILER) && __INTEL_LLVM_COMPILER >= 20250000
   auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
@@ -142,6 +147,9 @@ std::enable_if_t<(sizeof(T) != 8) && (sizeof(T) != 4), T> device_atomic_exchange
     }
     done_active = group_ballot(sg, done);
   }
+#else
+  assert(false);
+#endif
   return return_val;
 }
 

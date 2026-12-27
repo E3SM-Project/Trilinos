@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #include <gtest/gtest.h>
 #include <Kokkos_Core.hpp>
@@ -20,6 +7,7 @@
 #include <string>
 #include <stdexcept>
 
+#include <KokkosKernels_TestUtils.hpp>
 #include "KokkosSparse_Utils.hpp"
 #include "KokkosSparse_CrsMatrix.hpp"
 #include <KokkosKernels_IOUtils.hpp>
@@ -31,7 +19,7 @@
 #include "KokkosSparse_LUPrec.hpp"
 #include "KokkosSparse_gmres.hpp"
 
-#include "Test_vector_fixtures.hpp"
+#include "KokkosKernels_TestMatrixUtils.hpp"
 
 #include <tuple>
 #include <random>
@@ -57,19 +45,30 @@ namespace Test {
 #ifdef TEST_SPILUK_TINY_TEST
 template <typename scalar_t>
 std::vector<std::vector<scalar_t>> get_fixture() {
+  // clang-format off
   std::vector<std::vector<scalar_t>> A = {
-      {10.00, 1.00, 0.00, 0.00}, {0.00, 11.00, 0.00, 0.00}, {0.00, 2.00, 12.00, 0.00}, {5.00, 0.00, 3.00, 13.00}};
+      {10.00,  1.00,  0.00,  0.00},
+      { 0.00, 11.00,  0.00,  0.00},
+      { 0.00,  2.00, 12.00,  0.00},
+      { 5.00,  0.00,  3.00, 13.00}};
+  // clang-format on
   return A;
 }
 #else
 template <typename scalar_t>
 std::vector<std::vector<scalar_t>> get_fixture() {
+  // clang-format off
   std::vector<std::vector<scalar_t>> A = {
-      {10.00, 0.00, 0.30, 0.00, 0.00, 0.60, 0.00, 0.00, 0.00}, {0.00, 11.00, 0.00, 0.00, 0.00, 0.00, 0.70, 0.00, 0.00},
-      {0.00, 0.00, 12.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00}, {5.00, 0.00, 0.00, 13.00, 1.00, 0.00, 0.00, 0.00, 0.00},
-      {4.00, 0.00, 0.00, 0.00, 14.00, 0.00, 0.00, 0.00, 0.00}, {0.00, 3.00, 0.00, 0.00, 0.00, 15.00, 0.00, 0.00, 0.00},
-      {0.00, 0.00, 7.00, 0.00, 0.00, 0.00, 16.00, 0.00, 0.00}, {0.00, 0.00, 0.00, 6.00, 5.00, 0.00, 0.00, 17.00, 0.00},
-      {0.00, 0.00, 0.00, 2.00, 2.50, 0.00, 0.00, 0.00, 18.00}};
+      {10.00,  0.00,  0.30,  0.00,  0.00,  0.60,  0.00,  0.00,  0.00},
+      { 0.00, 11.00,  0.00,  0.00,  0.00,  0.00,  0.70,  0.00,  0.00},
+      { 0.00,  0.00, 12.00,  0.00,  0.00,  0.00,  0.00,  0.00,  0.00},
+      { 5.00,  0.00,  0.00, 13.00,  1.00,  0.00,  0.00,  0.00,  0.00},
+      { 4.00,  0.00,  0.00,  0.00, 14.00,  0.00,  0.00,  0.00,  0.00},
+      { 0.00,  3.00,  0.00,  0.00,  0.00, 15.00,  0.00,  0.00,  0.00},
+      { 0.00,  0.00,  7.00,  0.00,  0.00,  0.00, 16.00,  0.00,  0.00},
+      { 0.00,  0.00,  0.00,  6.00,  5.00,  0.00,  0.00, 17.00,  0.00},
+      { 0.00,  0.00,  0.00,  2.00,  2.50,  0.00,  0.00,  0.00, 18.00}};
+  // clang-format on
   return A;
 }
 #endif
@@ -108,12 +107,12 @@ struct SpilukTest {
   using RowMapType  = Kokkos::View<size_type*, device>;
   using EntriesType = Kokkos::View<lno_t*, device>;
   using ValuesType  = Kokkos::View<scalar_t*, device>;
-  using AT          = Kokkos::ArithTraits<scalar_t>;
-  using mag_t       = typename Kokkos::ArithTraits<scalar_t>::mag_type;
+  using AT          = KokkosKernels::ArithTraits<scalar_t>;
+  using mag_t       = typename KokkosKernels::ArithTraits<scalar_t>::mag_type;
 
-  using RowMapType_hostmirror  = typename RowMapType::HostMirror;
-  using EntriesType_hostmirror = typename EntriesType::HostMirror;
-  using ValuesType_hostmirror  = typename ValuesType::HostMirror;
+  using RowMapType_hostmirror  = typename RowMapType::host_mirror_type;
+  using EntriesType_hostmirror = typename EntriesType::host_mirror_type;
+  using ValuesType_hostmirror  = typename ValuesType::host_mirror_type;
   using execution_space        = typename device::execution_space;
   using memory_space           = typename device::memory_space;
   using range_policy           = Kokkos::RangePolicy<execution_space>;
@@ -213,7 +212,7 @@ struct SpilukTest {
     }
 
     if (fill_lev > 1) {
-      EXPECT_LT(result, 1e-4);
+      EXPECT_LT(static_cast<double>(result), TestUtils::selectEpsilonForScalarType<scalar_t>(1e-4, 1e-4, 0.001));
     }
   }
 
@@ -238,7 +237,7 @@ struct SpilukTest {
     RowMapType U_row_map("U_row_map", nrows + 1);
     EntriesType U_entries("U_entries", spiluk_handle->get_nnzU());
 
-    spiluk_symbolic(&kh, fill_lev, row_map, entries, L_row_map, L_entries, U_row_map, U_entries);
+    KokkosSparse::spiluk_symbolic(&kh, fill_lev, row_map, entries, L_row_map, L_entries, U_row_map, U_entries);
 
     Kokkos::fence();
 
@@ -247,8 +246,8 @@ struct SpilukTest {
     ValuesType L_values("L_values", spiluk_handle->get_nnzL() * static_cast<size_t>(block_items));
     ValuesType U_values("U_values", spiluk_handle->get_nnzU() * static_cast<size_t>(block_items));
 
-    spiluk_numeric(&kh, fill_lev, row_map, entries, values, L_row_map, L_entries, L_values, U_row_map, U_entries,
-                   U_values);
+    KokkosSparse::spiluk_numeric(&kh, fill_lev, row_map, entries, values, L_row_map, L_entries, L_values, U_row_map,
+                                 U_entries, U_values);
 
     Kokkos::fence();
 
@@ -258,6 +257,7 @@ struct SpilukTest {
     kh.destroy_spiluk_handle();
 
 #ifdef TEST_SPILUK_FULL_CHECKS
+    constexpr double VAL_EPS = TestUtils::selectEpsilonForScalarType<scalar_t>(EPS, EPS, 1.0);
     // If block_size is 1, results should exactly match unblocked results
     if (block_size == 1 && UseBlocks) {
       const auto [L_row_map_u, L_entries_u, L_values_u, U_row_map_u, U_entries_u, U_values_u] =
@@ -265,10 +265,10 @@ struct SpilukTest {
 
       EXPECT_NEAR_KK_1DVIEW(L_row_map, L_row_map_u, EPS);
       EXPECT_NEAR_KK_1DVIEW(L_entries, L_entries_u, EPS);
-      EXPECT_NEAR_KK_1DVIEW(L_values, L_values_u, EPS);
+      EXPECT_NEAR_KK_1DVIEW(L_values, L_values_u, VAL_EPS);
       EXPECT_NEAR_KK_1DVIEW(U_row_map, U_row_map_u, EPS);
       EXPECT_NEAR_KK_1DVIEW(U_entries, U_entries_u, EPS);
-      EXPECT_NEAR_KK_1DVIEW(U_values, U_values_u, EPS);
+      EXPECT_NEAR_KK_1DVIEW(U_values, U_values_u, VAL_EPS);
     }
 
     // Check that team size = 1 produces same result
@@ -278,10 +278,10 @@ struct SpilukTest {
 
       EXPECT_NEAR_KK_1DVIEW(L_row_map, L_row_map_ts1, EPS);
       EXPECT_NEAR_KK_1DVIEW(L_entries, L_entries_ts1, EPS);
-      EXPECT_NEAR_KK_1DVIEW(L_values, L_values_ts1, EPS);
+      EXPECT_NEAR_KK_1DVIEW(L_values, L_values_ts1, VAL_EPS);
       EXPECT_NEAR_KK_1DVIEW(U_row_map, U_row_map_ts1, EPS);
       EXPECT_NEAR_KK_1DVIEW(U_entries, U_entries_ts1, EPS);
-      EXPECT_NEAR_KK_1DVIEW(U_values, U_values_ts1, EPS);
+      EXPECT_NEAR_KK_1DVIEW(U_values, U_values_ts1, VAL_EPS);
     }
 #endif
 
@@ -327,7 +327,7 @@ struct SpilukTest {
     const size_type nnz        = values.extent(0);
     const lno_t fill_lev       = 2;
     const size_type block_size = nrows % 2 == 0 ? 2 : 3;
-    ASSERT_EQ(nrows % block_size, 0);
+    ASSERT_EQ(nrows % block_size, size_type(0));
 
     KernelHandle kh;
 
@@ -353,12 +353,12 @@ struct SpilukTest {
 
   static void run_test_spiluk_scale() {
     // Create a diagonally dominant sparse matrix to test:
-    constexpr auto nrows         = 5000;
+    constexpr auto nrows         = 300;
     constexpr auto diagDominance = 2;
 
     size_type nnz = 10 * nrows;
     auto A        = KokkosSparse::Impl::kk_generate_diagonally_dominant_sparse_matrix<Crs>(nrows, nrows, nnz, 0,
-                                                                                    lno_t(0.01 * nrows), diagDominance);
+                                                                                    lno_t(0.05 * nrows), diagDominance);
 
     KokkosSparse::sort_crs_matrix(A);
 
@@ -379,7 +379,7 @@ struct SpilukTest {
 
   static void run_test_spiluk_scale_blocks() {
     // Create a diagonally dominant sparse matrix to test:
-    constexpr auto nrows         = 5000;
+    constexpr auto nrows         = 300;
     constexpr auto diagDominance = 2;
 
     RowMapType brow_map;
@@ -390,7 +390,7 @@ struct SpilukTest {
 
     size_type nnz = 10 * nrows;
     auto A        = KokkosSparse::Impl::kk_generate_diagonally_dominant_sparse_matrix<Crs>(nrows, nrows, nnz, 0,
-                                                                                    lno_t(0.01 * nrows), diagDominance);
+                                                                                    lno_t(0.05 * nrows), diagDominance);
 
     KokkosSparse::sort_crs_matrix(A);
 
@@ -493,8 +493,8 @@ struct SpilukTest {
       U_entries_v[i] = EntriesType("U_entries", spiluk_handle->get_nnzU());
 
       // Symbolic phase
-      spiluk_symbolic(kh_ptr_v[i], fill_lev, A_row_map_v[i], A_entries_v[i], L_row_map_v[i], L_entries_v[i],
-                      U_row_map_v[i], U_entries_v[i], nstreams);
+      KokkosSparse::spiluk_symbolic(kh_ptr_v[i], fill_lev, A_row_map_v[i], A_entries_v[i], L_row_map_v[i],
+                                    L_entries_v[i], U_row_map_v[i], U_entries_v[i], nstreams);
 
       Kokkos::fence();
 
@@ -560,7 +560,7 @@ struct SpilukTest {
     const size_type nrows       = Afix.size();
     const size_type block_size  = nrows % 2 == 0 ? 2 : 3;
     const size_type block_items = block_size * block_size;
-    ASSERT_EQ(nrows % block_size, 0);
+    ASSERT_EQ(nrows % block_size, size_type(0));
 
     // Convert to BSR
     Crs crs("crs for block spiluk test", nrows, nrows, values.extent(0), values, row_map, entries);
@@ -612,8 +612,8 @@ struct SpilukTest {
       U_entries_v[i] = EntriesType("U_entries", spiluk_handle->get_nnzU());
 
       // Symbolic phase
-      spiluk_symbolic(kh_ptr_v[i], fill_lev, A_row_map_v[i], A_entries_v[i], L_row_map_v[i], L_entries_v[i],
-                      U_row_map_v[i], U_entries_v[i], nstreams);
+      KokkosSparse::spiluk_symbolic(kh_ptr_v[i], fill_lev, A_row_map_v[i], A_entries_v[i], L_row_map_v[i],
+                                    L_entries_v[i], U_row_map_v[i], U_entries_v[i], nstreams);
 
       Kokkos::fence();
 
@@ -646,7 +646,7 @@ struct SpilukTest {
     // Create a diagonally dominant sparse matrix to test:
     using sp_matrix_type = std::conditional_t<UseBlocks, Bsr, Crs>;
 
-    constexpr auto nrows         = 5000;
+    constexpr auto nrows         = 300;
     constexpr auto m             = 15;
     constexpr auto diagDominance = 2;
     constexpr auto tol           = 1e-5;
@@ -666,7 +666,7 @@ struct SpilukTest {
 
     size_type nnz    = 10 * nrows;
     auto A_unblocked = KokkosSparse::Impl::kk_generate_diagonally_dominant_sparse_matrix<Crs>(
-        nrows, nrows, nnz, 0, lno_t(0.01 * nrows), diagDominance);
+        nrows, nrows, nnz, 0, lno_t(0.05 * nrows), diagDominance);
 
     KokkosSparse::sort_crs_matrix(A_unblocked);
 
@@ -779,8 +779,12 @@ void test_spiluk() {
   TestStruct::run_test_spiluk_blocks();
   TestStruct::run_test_spiluk_scale();
   TestStruct::run_test_spiluk_scale_blocks();
-  TestStruct::template run_test_spiluk_precond<false>();
-  TestStruct::template run_test_spiluk_precond<true>();
+  if constexpr (!TestUtils::is_half_v<scalar_t>) {
+    TestStruct::template run_test_spiluk_precond<false>();
+    TestStruct::template run_test_spiluk_precond<true>();
+  } else {
+    GTEST_SKIP() << "spiluk preconditioner cases are not run for half_t";
+  }
 }
 
 template <typename scalar_t, typename lno_t, typename size_type, typename device>

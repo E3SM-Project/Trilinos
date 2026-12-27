@@ -1,24 +1,13 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #ifndef KOKKOSLAPACK_SVD_TPL_SPEC_DECL_HPP_
 #define KOKKOSLAPACK_SVD_TPL_SPEC_DECL_HPP_
 
 #include "KokkosKernels_Error.hpp"
-#include "Kokkos_ArithTraits.hpp"
+#include "KokkosKernels_ArithTraits.hpp"
+
+#include <iostream>
 
 namespace KokkosLapack {
 namespace Impl {
@@ -71,7 +60,7 @@ void lapackSvdWrapper(const ExecutionSpace& /* space */, const char jobu[], cons
   int lwork = -1, info = 0;
   Kokkos::View<Magnitude*, memory_space> rwork("svd rwork buffer", 5 * Kokkos::min(m, n));
   Kokkos::View<Scalar*, memory_space> work("svd work buffer", 1);
-  if constexpr (Kokkos::ArithTraits<Scalar>::is_complex) {
+  if constexpr (KokkosKernels::ArithTraits<Scalar>::is_complex) {
     HostLapack<std::complex<Magnitude>>::gesvd(
         jobu[0], jobvt[0], m, n, reinterpret_cast<std::complex<Magnitude>*>(A.data()), lda, S.data(),
         reinterpret_cast<std::complex<Magnitude>*>(U.data()), ldu,
@@ -98,46 +87,36 @@ void lapackSvdWrapper(const ExecutionSpace& /* space */, const char jobu[], cons
   }
 }
 
-#define KOKKOSLAPACK_SVD_LAPACK(SCALAR, LAYOUT, EXEC_SPACE)                                                            \
-  template <>                                                                                                          \
-  struct SVD<EXEC_SPACE,                                                                                               \
-             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                             \
-                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                    \
-             Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT,                                              \
-                          Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,     \
-             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                             \
-                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                    \
-             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                             \
-                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                    \
-             true,                                                                                                     \
-             svd_eti_spec_avail<                                                                                       \
-                 EXEC_SPACE,                                                                                           \
-                 Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
-                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
-                 Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT,                                          \
-                              Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
-                 Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
-                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
-                 Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
-                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>>::value> {                                      \
-    using AMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                      \
-                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \
-    using SVector =                                                                                                    \
-        Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,    \
-                     Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                                         \
-    using UMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                      \
-                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \
-    using VMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                      \
-                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \
-                                                                                                                       \
-    static void svd(const EXEC_SPACE& space, const char jobu[], const char jobvt[], const AMatrix& A,                  \
-                    const SVector& S, const UMatrix& U, const VMatrix& Vt) {                                           \
-      Kokkos::Profiling::pushRegion("KokkosLapack::svd[TPL_LAPACK," #SCALAR "]");                                      \
-      svd_print_specialization<EXEC_SPACE, AMatrix, SVector, UMatrix, VMatrix>();                                      \
-                                                                                                                       \
-      lapackSvdWrapper(space, jobu, jobvt, A, S, U, Vt);                                                               \
-      Kokkos::Profiling::popRegion();                                                                                  \
-    }                                                                                                                  \
+#define KOKKOSLAPACK_SVD_LAPACK(SCALAR, LAYOUT, EXEC_SPACE)                                                        \
+  template <bool ETI_SPEC_AVAIL>                                                                                   \
+  struct SVD<EXEC_SPACE,                                                                                           \
+             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
+                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
+             Kokkos::View<KokkosKernels::ArithTraits<SCALAR>::mag_type*, Kokkos::LayoutLeft,                       \
+                          Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
+             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
+                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
+             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
+                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
+             true, ETI_SPEC_AVAIL> {                                                                               \
+    using AMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                  \
+                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                         \
+    using SVector =                                                                                                \
+        Kokkos::View<KokkosKernels::ArithTraits<SCALAR>::mag_type*, Kokkos::LayoutLeft,                            \
+                     Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>;      \
+    using UMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                  \
+                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                         \
+    using VMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                  \
+                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                         \
+                                                                                                                   \
+    static void svd(const EXEC_SPACE& space, const char jobu[], const char jobvt[], const AMatrix& A,              \
+                    const SVector& S, const UMatrix& U, const VMatrix& Vt) {                                       \
+      Kokkos::Profiling::pushRegion("KokkosLapack::svd[TPL_LAPACK," #SCALAR "]");                                  \
+      svd_print_specialization<EXEC_SPACE, AMatrix, SVector, UMatrix, VMatrix>();                                  \
+                                                                                                                   \
+      lapackSvdWrapper(space, jobu, jobvt, A, S, U, Vt);                                                           \
+      Kokkos::Profiling::popRegion();                                                                              \
+    }                                                                                                              \
   };
 
 #if defined(KOKKOS_ENABLE_SERIAL)
@@ -222,46 +201,36 @@ void mklSvdWrapper(const ExecutionSpace& /* space */, const char jobu[], const c
   }
 }
 
-#define KOKKOSLAPACK_SVD_MKL(SCALAR, LAYOUT, EXEC_SPACE)                                                               \
-  template <>                                                                                                          \
-  struct SVD<EXEC_SPACE,                                                                                               \
-             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                             \
-                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                    \
-             Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT,                                              \
-                          Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,     \
-             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                             \
-                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                    \
-             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                             \
-                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                    \
-             true,                                                                                                     \
-             svd_eti_spec_avail<                                                                                       \
-                 EXEC_SPACE,                                                                                           \
-                 Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
-                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
-                 Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT,                                          \
-                              Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
-                 Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
-                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
-                 Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
-                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>>::value> {                                      \
-    using AMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                      \
-                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \
-    using SVector =                                                                                                    \
-        Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,    \
-                     Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                                         \
-    using UMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                      \
-                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \
-    using VMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                      \
-                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \
-                                                                                                                       \
-    static void svd(const EXEC_SPACE& space, const char jobu[], const char jobvt[], const AMatrix& A,                  \
-                    const SVector& S, const UMatrix& U, const VMatrix& Vt) {                                           \
-      Kokkos::Profiling::pushRegion("KokkosLapack::svd[TPL_LAPACK," #SCALAR "]");                                      \
-      svd_print_specialization<EXEC_SPACE, AMatrix, SVector, UMatrix, VMatrix>();                                      \
-                                                                                                                       \
-      mklSvdWrapper(space, jobu, jobvt, A, S, U, Vt);                                                                  \
-      Kokkos::Profiling::popRegion();                                                                                  \
-    }                                                                                                                  \
+#define KOKKOSLAPACK_SVD_MKL(SCALAR, LAYOUT, EXEC_SPACE)                                                           \
+  template <bool ETI_SPEC_AVAIL>                                                                                   \
+  struct SVD<EXEC_SPACE,                                                                                           \
+             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
+                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
+             Kokkos::View<KokkosKernels::ArithTraits<SCALAR>::mag_type*, Kokkos::LayoutLeft,                       \
+                          Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
+             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
+                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
+             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                         \
+                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
+             true, ETI_SPEC_AVAIL> {                                                                               \
+    using AMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                  \
+                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                         \
+    using SVector =                                                                                                \
+        Kokkos::View<KokkosKernels::ArithTraits<SCALAR>::mag_type*, Kokkos::LayoutLeft,                            \
+                     Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>;      \
+    using UMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                  \
+                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                         \
+    using VMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<EXEC_SPACE, Kokkos::HostSpace>,                  \
+                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                         \
+                                                                                                                   \
+    static void svd(const EXEC_SPACE& space, const char jobu[], const char jobvt[], const AMatrix& A,              \
+                    const SVector& S, const UMatrix& U, const VMatrix& Vt) {                                       \
+      Kokkos::Profiling::pushRegion("KokkosLapack::svd[TPL_LAPACK," #SCALAR "]");                                  \
+      svd_print_specialization<EXEC_SPACE, AMatrix, SVector, UMatrix, VMatrix>();                                  \
+                                                                                                                   \
+      mklSvdWrapper(space, jobu, jobvt, A, S, U, Vt);                                                              \
+      Kokkos::Profiling::popRegion();                                                                              \
+    }                                                                                                              \
   };
 
 #if defined(KOKKOS_ENABLE_SERIAL)
@@ -288,6 +257,115 @@ KOKKOSLAPACK_SVD_MKL(Kokkos::complex<double>, Kokkos::LayoutLeft, Kokkos::Thread
 }  // namespace Impl
 }  // namespace KokkosLapack
 #endif  // KOKKOSKERNELS_ENABLE_TPL_MKL
+
+// ONEMKL
+#if defined(KOKKOSKERNELS_ENABLE_TPL_MKL) && defined(KOKKOS_ENABLE_SYCL)
+#include <oneapi/mkl/lapack.hpp>
+
+namespace KokkosLapack {
+namespace Impl {
+
+inline oneapi::mkl::jobsvd svdJobToOneMKL(const char job) {
+  switch (job) {
+    case 'A':
+    case 'a': return oneapi::mkl::jobsvd::A;
+    case 'S':
+    case 's': return oneapi::mkl::jobsvd::S;
+    case 'O':
+    case 'o': return oneapi::mkl::jobsvd::O;
+    default: return oneapi::mkl::jobsvd::N;
+  }
+}
+
+template <class ExecutionSpace, class AMatrix, class SVector, class UMatrix, class VMatrix>
+void onemklSvdWrapper(const ExecutionSpace& space, const char jobu[], const char jobvt[], const AMatrix& A,
+                      const SVector& S, const UMatrix& U, const VMatrix& Vt) {
+  using memory_space = typename AMatrix::memory_space;
+  using Scalar       = typename AMatrix::non_const_value_type;
+  using ALayout_t    = typename AMatrix::array_layout;
+  using ULayout_t    = typename UMatrix::array_layout;
+  using VLayout_t    = typename VMatrix::array_layout;
+  using TplScalar    = std::conditional_t<KokkosKernels::ArithTraits<Scalar>::is_complex,
+                                       std::complex<typename KokkosKernels::ArithTraits<Scalar>::mag_type>, Scalar>;
+
+  static_assert(std::is_same_v<ALayout_t, Kokkos::LayoutLeft>,
+                "KokkosLapack - svd: A needs to have a Kokkos::LayoutLeft");
+  static_assert(std::is_same_v<ULayout_t, Kokkos::LayoutLeft>,
+                "KokkosLapack - svd: U needs to have a Kokkos::LayoutLeft");
+  static_assert(std::is_same_v<VLayout_t, Kokkos::LayoutLeft>,
+                "KokkosLapack - svd: Vt needs to have a Kokkos::LayoutLeft");
+
+  const std::int64_t m    = A.extent(0);
+  const std::int64_t n    = A.extent(1);
+  const std::int64_t lda  = A.stride(1);
+  const std::int64_t ldu  = U.stride(1);
+  const std::int64_t ldvt = Vt.stride(1);
+
+  const oneapi::mkl::jobsvd ju = svdJobToOneMKL(jobu[0]);
+  const oneapi::mkl::jobsvd jv = svdJobToOneMKL(jobvt[0]);
+
+  sycl::queue& queue = space.sycl_queue();
+
+  const std::int64_t scratch_size =
+      oneapi::mkl::lapack::gesvd_scratchpad_size<TplScalar>(queue, ju, jv, m, n, lda, ldu, ldvt);
+  Kokkos::View<TplScalar*, memory_space> scratch("svd scratchpad", scratch_size);
+
+  try {
+    oneapi::mkl::lapack::gesvd(queue, ju, jv, m, n, reinterpret_cast<TplScalar*>(A.data()), lda, S.data(),
+                               reinterpret_cast<TplScalar*>(U.data()), ldu, reinterpret_cast<TplScalar*>(Vt.data()),
+                               ldvt, scratch.data(), scratch_size)
+        .wait();
+  } catch (const oneapi::mkl::lapack::exception& e) {
+    std::ostringstream os;
+    os << "KokkosLapack::svd: oneMKL gesvd failed: " << e.what() << " (info = " << e.info() << ")\n";
+    KokkosKernels::Impl::throw_runtime_exception(os.str());
+  }
+}
+
+#define KOKKOSLAPACK_SVD_ONEMKL(SCALAR)                                                                                \
+  template <bool ETI_SPEC_AVAIL>                                                                                       \
+  struct SVD<                                                                                                          \
+      Kokkos::SYCL,                                                                                                    \
+      Kokkos::View<SCALAR**, Kokkos::LayoutLeft, Kokkos::Device<Kokkos::SYCL, Kokkos::SYCLDeviceUSMSpace>,             \
+                   Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                           \
+      Kokkos::View<KokkosKernels::ArithTraits<SCALAR>::mag_type*, Kokkos::LayoutLeft,                                  \
+                   Kokkos::Device<Kokkos::SYCL, Kokkos::SYCLDeviceUSMSpace>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
+      Kokkos::View<SCALAR**, Kokkos::LayoutLeft, Kokkos::Device<Kokkos::SYCL, Kokkos::SYCLDeviceUSMSpace>,             \
+                   Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                           \
+      Kokkos::View<SCALAR**, Kokkos::LayoutLeft, Kokkos::Device<Kokkos::SYCL, Kokkos::SYCLDeviceUSMSpace>,             \
+                   Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                           \
+      true, ETI_SPEC_AVAIL> {                                                                                          \
+    using AMatrix =                                                                                                    \
+        Kokkos::View<SCALAR**, Kokkos::LayoutLeft, Kokkos::Device<Kokkos::SYCL, Kokkos::SYCLDeviceUSMSpace>,           \
+                     Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                                         \
+    using SVector = Kokkos::View<KokkosKernels::ArithTraits<SCALAR>::mag_type*, Kokkos::LayoutLeft,                    \
+                                 Kokkos::Device<Kokkos::SYCL, Kokkos::SYCLDeviceUSMSpace>,                             \
+                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \
+    using UMatrix =                                                                                                    \
+        Kokkos::View<SCALAR**, Kokkos::LayoutLeft, Kokkos::Device<Kokkos::SYCL, Kokkos::SYCLDeviceUSMSpace>,           \
+                     Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                                         \
+    using VMatrix =                                                                                                    \
+        Kokkos::View<SCALAR**, Kokkos::LayoutLeft, Kokkos::Device<Kokkos::SYCL, Kokkos::SYCLDeviceUSMSpace>,           \
+                     Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                                         \
+                                                                                                                       \
+    static void svd(const Kokkos::SYCL& space, const char jobu[], const char jobvt[], const AMatrix& A,                \
+                    const SVector& S, const UMatrix& U, const VMatrix& Vt) {                                           \
+      Kokkos::Profiling::pushRegion("KokkosLapack::svd[TPL_ONEMKL," #SCALAR "]");                                      \
+      svd_print_specialization<Kokkos::SYCL, AMatrix, SVector, UMatrix, VMatrix>();                                    \
+                                                                                                                       \
+      onemklSvdWrapper(space, jobu, jobvt, A, S, U, Vt);                                                               \
+      Kokkos::Profiling::popRegion();                                                                                  \
+    }                                                                                                                  \
+  };
+
+KOKKOSLAPACK_SVD_ONEMKL(float)
+KOKKOSLAPACK_SVD_ONEMKL(double)
+KOKKOSLAPACK_SVD_ONEMKL(Kokkos::complex<float>)
+KOKKOSLAPACK_SVD_ONEMKL(Kokkos::complex<double>)
+
+}  // namespace Impl
+}  // namespace KokkosLapack
+#endif  // KOKKOSKERNELS_ENABLE_TPL_MKL && KOKKOS_ENABLE_SYCL
 
 // CUSOLVER
 #ifdef KOKKOSKERNELS_ENABLE_TPL_CUSOLVER
@@ -362,45 +440,35 @@ void cusolverSvdWrapper(const ExecutionSpace& space, const char jobu[], const ch
   KOKKOSLAPACK_IMPL_CUSOLVER_SAFE_CALL(cusolverDnSetStream(s.handle, NULL));
 }
 
-#define KOKKOSLAPACK_SVD_CUSOLVER(SCALAR, LAYOUT, MEM_SPACE)                                                           \
-  template <>                                                                                                          \
-  struct SVD<Kokkos::Cuda,                                                                                             \
-             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                                   \
-                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                    \
-             Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,     \
-                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                    \
-             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                                   \
-                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                    \
-             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                                   \
-                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                    \
-             true,                                                                                                     \
-             svd_eti_spec_avail<                                                                                       \
-                 Kokkos::Cuda,                                                                                         \
-                 Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                               \
-                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
-                 Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>, \
-                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
-                 Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                               \
-                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                \
-                 Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                               \
-                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>>::value> {                                      \
-    using AMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                            \
-                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \
-    using SVector = Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT,                                       \
-                                 Kokkos::Device<Kokkos::Cuda, MEM_SPACE>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>;    \
-    using UMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                            \
-                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \
-    using VMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                            \
-                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \
-                                                                                                                       \
-    static void svd(const Kokkos::Cuda& space, const char jobu[], const char jobvt[], const AMatrix& A,                \
-                    const SVector& S, const UMatrix& U, const VMatrix& Vt) {                                           \
-      Kokkos::Profiling::pushRegion("KokkosLapack::svd[TPL_CUSOLVER," #SCALAR "]");                                    \
-      svd_print_specialization<Kokkos::Cuda, AMatrix, SVector, UMatrix, VMatrix>();                                    \
-                                                                                                                       \
-      cusolverSvdWrapper(space, jobu, jobvt, A, S, U, Vt);                                                             \
-      Kokkos::Profiling::popRegion();                                                                                  \
-    }                                                                                                                  \
+#define KOKKOSLAPACK_SVD_CUSOLVER(SCALAR, LAYOUT, MEM_SPACE)                                                        \
+  template <bool ETI_SPEC_AVAIL>                                                                                    \
+  struct SVD<Kokkos::Cuda,                                                                                          \
+             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                                \
+                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                 \
+             Kokkos::View<KokkosKernels::ArithTraits<SCALAR>::mag_type*, Kokkos::LayoutLeft,                        \
+                          Kokkos::Device<Kokkos::Cuda, MEM_SPACE>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,        \
+             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                                \
+                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                 \
+             Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                                \
+                          Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                 \
+             true, ETI_SPEC_AVAIL> {                                                                                \
+    using AMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                         \
+                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                          \
+    using SVector = Kokkos::View<KokkosKernels::ArithTraits<SCALAR>::mag_type*, Kokkos::LayoutLeft,                 \
+                                 Kokkos::Device<Kokkos::Cuda, MEM_SPACE>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>; \
+    using UMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                         \
+                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                          \
+    using VMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::Cuda, MEM_SPACE>,                         \
+                                 Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                          \
+                                                                                                                    \
+    static void svd(const Kokkos::Cuda& space, const char jobu[], const char jobvt[], const AMatrix& A,             \
+                    const SVector& S, const UMatrix& U, const VMatrix& Vt) {                                        \
+      Kokkos::Profiling::pushRegion("KokkosLapack::svd[TPL_CUSOLVER," #SCALAR "]");                                 \
+      svd_print_specialization<Kokkos::Cuda, AMatrix, SVector, UMatrix, VMatrix>();                                 \
+                                                                                                                    \
+      cusolverSvdWrapper(space, jobu, jobvt, A, S, U, Vt);                                                          \
+      Kokkos::Profiling::popRegion();                                                                               \
+    }                                                                                                               \
   };
 
 KOKKOSLAPACK_SVD_CUSOLVER(float, Kokkos::LayoutLeft, Kokkos::CudaSpace)
@@ -500,28 +568,18 @@ void rocsolverSvdWrapper(const ExecutionSpace& space, const char jobu[], const c
 }
 
 #define KOKKOSLAPACK_SVD_ROCSOLVER(SCALAR, LAYOUT, MEM_SPACE)                                                          \
-  template <>                                                                                                          \
+  template <bool ETI_SPEC_AVAIL>                                                                                       \
   struct SVD<                                                                                                          \
       Kokkos::HIP,                                                                                                     \
       Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::HIP, MEM_SPACE>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
-      Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT, Kokkos::Device<Kokkos::HIP, MEM_SPACE>,             \
-                   Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                           \
+      Kokkos::View<KokkosKernels::ArithTraits<SCALAR>::mag_type*, Kokkos::LayoutLeft,                                  \
+                   Kokkos::Device<Kokkos::HIP, MEM_SPACE>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                   \
       Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::HIP, MEM_SPACE>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
       Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::HIP, MEM_SPACE>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
-      true,                                                                                                            \
-      svd_eti_spec_avail<                                                                                              \
-          Kokkos::HIP,                                                                                                 \
-          Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::HIP, MEM_SPACE>,                                       \
-                       Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                       \
-          Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT, Kokkos::Device<Kokkos::HIP, MEM_SPACE>,         \
-                       Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                       \
-          Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::HIP, MEM_SPACE>,                                       \
-                       Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                                                       \
-          Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::HIP, MEM_SPACE>,                                       \
-                       Kokkos::MemoryTraits<Kokkos::Unmanaged>>>::value> {                                             \
+      true, ETI_SPEC_AVAIL> {                                                                                          \
     using AMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::HIP, MEM_SPACE>,                             \
                                  Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \
-    using SVector = Kokkos::View<Kokkos::ArithTraits<SCALAR>::mag_type*, LAYOUT,                                       \
+    using SVector = Kokkos::View<KokkosKernels::ArithTraits<SCALAR>::mag_type*, Kokkos::LayoutLeft,                    \
                                  Kokkos::Device<Kokkos::HIP, MEM_SPACE>, Kokkos::MemoryTraits<Kokkos::Unmanaged>>;     \
     using UMatrix = Kokkos::View<SCALAR**, LAYOUT, Kokkos::Device<Kokkos::HIP, MEM_SPACE>,                             \
                                  Kokkos::MemoryTraits<Kokkos::Unmanaged>>;                                             \

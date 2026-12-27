@@ -1,5 +1,16 @@
-ARG BASE=nvcr.io/nvidia/nvhpc:23.7-devel-cuda12.2-ubuntu20.04
+ARG BASE=nvcr.io/nvidia/nvhpc:26.11-devel-cuda13.4-ubuntu24.04@sha256:feb5ec6be0dc7ee6964de7a3ae594e8bbc29aae1dce62a6733a9a4a0b024a0ac
 FROM $BASE
+
+ARG ADDITIONAL_PACKAGES
+
+RUN apt-get update && apt-get install -y \
+        build-essential \
+        gnupg \
+        wget \
+        ${ADDITIONAL_PACKAGES} \
+        && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 RUN KEYDUMP_URL=https://cloud1.cees.ornl.gov/download && \
     KEYDUMP_FILE=keydump && \
@@ -23,3 +34,6 @@ RUN CMAKE_URL=https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSIO
     sh ${CMAKE_SCRIPT} --skip-license --prefix=${CMAKE_DIR} && \
     rm cmake*
 ENV PATH=${CMAKE_DIR}/bin:$PATH
+
+# /usr/lib/x86_64-linux-gnu/libcuda.so being empty caused problems
+RUN rm -f /usr/lib/x86_64-linux-gnu/libcuda.so

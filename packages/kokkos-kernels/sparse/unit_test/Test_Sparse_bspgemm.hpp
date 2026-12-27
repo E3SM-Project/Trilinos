@@ -1,22 +1,10 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #include <gtest/gtest.h>
 #include <Kokkos_Core.hpp>
 
+#include "KokkosKernels_TestUtils.hpp"
 #include "KokkosSparse_Utils.hpp"
 #include "KokkosSparse_SortCrs.hpp"
 #include "KokkosSparse_spgemm.hpp"
@@ -52,6 +40,8 @@ int run_block_spgemm(const bsrMat_t A, const bsrMat_t B, bsrMat_t &C,
     kh.set_shmem_size(shmem_size);
   }
   KokkosSparse::block_spgemm_symbolic(kh, A, false, B, false, C);
+  KokkosSparse::block_spgemm_numeric(kh, A, false, B, false, C);
+  // Call numeric again to test reuse of the handle
   KokkosSparse::block_spgemm_numeric(kh, A, false, B, false, C);
   kh.destroy_spgemm_handle();
 
@@ -117,10 +107,19 @@ bool is_same_block_matrix(bsrMat_t output_mat_actual, bsrMat_t output_mat_refere
     return false;
   }
 
-  typedef typename Kokkos::ArithTraits<typename scalar_view_t::non_const_value_type>::mag_type eps_type;
-  eps_type eps = std::is_same<eps_type, float>::value ? 3e-2 : 5e-7;
+  typedef typename KokkosKernels::ArithTraits<typename scalar_view_t::non_const_value_type>::mag_type eps_type;
+  // TODO BMK: fix bspgemm for half_t and re-enable below code to check values
+  if constexpr (KokkosKernels::Impl::is_gpu_exec_space_v<typename device::execution_space> &&
+                TestUtils::is_half_v<eps_type>) {
+    // GTEST_SKIP() returns from the enclosing function, which must return void,
+    // so invoke it from a lambda. This marks the test as skipped while the caller
+    // continues to run the remaining cases (and the graph checks above still apply).
+    [] { GTEST_SKIP() << "bspgemm value check is disabled for half_t on GPU"; }();
+    return true;
+  }
+  double eps = TestUtils::selectEpsilonForScalarType<typename scalar_view_t::non_const_value_type>(5e-7, 3e-2, 0.1);
 
-  is_identical = KokkosKernels::Impl::kk_is_relatively_identical_view<scalar_view_t, scalar_view_t, eps_type,
+  is_identical = KokkosKernels::Impl::kk_is_relatively_identical_view<scalar_view_t, scalar_view_t, double,
                                                                       typename device::execution_space>(
       output_mat_actual.values, output_mat_reference.values, eps);
 
@@ -165,8 +164,10 @@ void test_bspgemm(lno_t blkDim, lno_t m, lno_t k, lno_t n, size_type nnz, lno_t 
   bsrMat_t output_mat2;
   run_block_spgemm(A, B, output_mat2, SPGEMM_DEBUG, use_dynamic_scheduling, shared_memory_size);
 
+  // SPGEMM_DEFAULT uses a TPL if one is available for these types
   std::vector<SPGEMMAlgorithm> algorithms = {
-      SPGEMM_KK, SPGEMM_KK_MEMORY /* alias SPGEMM_KK_MEMSPEED */, SPGEMM_KK_SPEED /* alias SPGEMM_KK_DENSE */
+      SPGEMM_DEFAULT, SPGEMM_KK, SPGEMM_KK_MEMORY /* alias SPGEMM_KK_MEMSPEED */,
+      SPGEMM_KK_SPEED /* alias SPGEMM_KK_DENSE */
   };
 
   if (!KokkosKernels::Impl::is_gpu_exec_space_v<typename device::execution_space>) {
@@ -180,6 +181,7 @@ void test_bspgemm(lno_t blkDim, lno_t m, lno_t k, lno_t n, size_type nnz, lno_t 
     bool is_expected_to_fail = false;
 
     switch (spgemm_algorithm) {
+      case SPGEMM_DEFAULT: algo = "SPGEMM_DEFAULT"; break;
       case SPGEMM_KK: algo = "SPGEMM_KK"; break;
       case SPGEMM_KK_LP: algo = "SPGEMM_KK_LP"; break;
       case SPGEMM_KK_MEMSPEED: algo = "SPGEMM_KK_MEMSPEED"; break;

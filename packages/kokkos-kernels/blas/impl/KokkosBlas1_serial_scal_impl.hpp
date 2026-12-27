@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #ifndef KOKKOSBLAS1_SERIAL_SCAL_IMPL_HPP_
 #define KOKKOSBLAS1_SERIAL_SCAL_IMPL_HPP_
@@ -32,7 +19,14 @@ struct SerialScaleInternal {
 #if defined(KOKKOS_ENABLE_PRAGMA_UNROLL)
 #pragma unroll
 #endif
-    for (int i = 0; i < m; ++i) A[i * as0] *= alpha;
+    for (int i = 0; i < m; ++i) {
+      // Compute the product into an intermediate and assign it back rather than
+      // using A[i] *= alpha, for the situation where ValueType is half_t and
+      // ScalarType is double (Kokkos doesn't provide that overload)
+      ValueType aval     = A[i * as0];
+      auto alpha_times_a = aval * alpha;
+      A[i * as0]         = alpha_times_a;
+    }
 
     return 0;
   }

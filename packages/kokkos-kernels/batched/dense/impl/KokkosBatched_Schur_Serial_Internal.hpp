@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 #ifndef KOKKOSBATCHED_SCHUR_SERIAL_INTERNAL_HPP
 #define KOKKOSBATCHED_SCHUR_SERIAL_INTERNAL_HPP
 
@@ -73,7 +60,7 @@ struct SerialSchurInternal {
                                            /* */ RealType *w, const int wlen, const bool restart = false,
                                            const int user_max_iteration = -1) {
     typedef RealType real_type;
-    typedef Kokkos::ArithTraits<real_type> ats;
+    typedef KokkosKernels::ArithTraits<real_type> ats;
     const real_type /* one(1), */ zero(0), tol = 1e2 * ats::epsilon();
     const int max_iteration = user_max_iteration < 0 ? 300 : user_max_iteration;
     if (wlen < m * 5) Kokkos::abort("Error: provided workspace is smaller than 3*m");
@@ -138,11 +125,11 @@ struct SerialSchurInternal {
 
           /// Step 2: if there exist non-converged eigen values
           if (1 < mdiff) {
-#if 0  /// implicit QR with shift for testing 
+#if 0  /// implicit QR with shift for testing
             {
-              /// Rayleigh quotient shift 
-              const real_type shift = *(H+(mend-1)*hs); 
-              SerialHessenbergQR_WithShiftInternal::invoke(mbeg, mend, m, 
+              /// Rayleigh quotient shift
+              const real_type shift = *(H+(mend-1)*hs);
+              SerialHessenbergQR_WithShiftInternal::invoke(mbeg, mend, m,
                                                            H, hs0, hs1,
                                                            shift,
                                                            Gs, true);
@@ -151,7 +138,7 @@ struct SerialSchurInternal {
                 const Kokkos::pair<real_type,real_type> G(Gs[i].first, -Gs[i].second);
                 SerialApplyRightGivensInternal::invoke(G, m,
                                                        Z+i*zs1,     zs0,
-                                                       Z+i*zs1+zs1, zs0);                    
+                                                       Z+i*zs1+zs1, zs0);
               }
             }
 #endif

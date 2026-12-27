@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 #include <gtest/gtest.h>
 #include <Kokkos_Core.hpp>
 #include <Kokkos_Random.hpp>
@@ -23,21 +10,21 @@ namespace Test {
 template <class ViewTypeA, class Device>
 void impl_test_nrm1(int N) {
   using ScalarA  = typename ViewTypeA::value_type;
-  using AT       = Kokkos::ArithTraits<ScalarA>;
+  using AT       = KokkosKernels::ArithTraits<ScalarA>;
   using mag_type = typename AT::mag_type;
-  using MAT      = Kokkos::ArithTraits<mag_type>;
+  using MAT      = KokkosKernels::ArithTraits<mag_type>;
 
-  view_stride_adapter<ViewTypeA> a("a", N);
+  TestUtils::view_stride_adapter<ViewTypeA> a("a", N);
 
   Kokkos::Random_XorShift64_Pool<typename Device::execution_space> rand_pool(13718);
 
   ScalarA randStart, randEnd;
-  Test::getRandomBounds(10.0, randStart, randEnd);
+  TestUtils::getRandomBounds(TestUtils::is_half_v<ScalarA> ? 1.0 : 10.0, randStart, randEnd);
   Kokkos::fill_random(a.d_view, rand_pool, randStart, randEnd);
 
   Kokkos::deep_copy(a.h_base, a.d_base);
 
-  double eps = (std::is_same<typename Kokkos::ArithTraits<ScalarA>::mag_type, float>::value ? 1e-4 : 1e-7);
+  double eps = TestUtils::selectEpsilonForScalarType<ScalarA>(1e-7, 1e-4, 0.1);
 
   mag_type expected_result = 0;
   for (int i = 0; i < N; i++) {
@@ -59,21 +46,21 @@ void impl_test_nrm1(int N) {
 template <class ViewTypeA, class Device>
 void impl_test_nrm1_mv(int N, int K) {
   typedef typename ViewTypeA::value_type ScalarA;
-  typedef Kokkos::ArithTraits<ScalarA> AT;
+  typedef KokkosKernels::ArithTraits<ScalarA> AT;
   typedef typename AT::mag_type mag_type;
-  typedef Kokkos::ArithTraits<mag_type> MAT;
+  typedef KokkosKernels::ArithTraits<mag_type> MAT;
 
-  view_stride_adapter<ViewTypeA> a("A", N, K);
+  TestUtils::view_stride_adapter<ViewTypeA> a("A", N, K);
 
   Kokkos::Random_XorShift64_Pool<typename Device::execution_space> rand_pool(13718);
 
   ScalarA randStart, randEnd;
-  Test::getRandomBounds(10.0, randStart, randEnd);
+  TestUtils::getRandomBounds(TestUtils::is_half_v<ScalarA> ? 1.0 : 10.0, randStart, randEnd);
   Kokkos::fill_random(a.d_view, rand_pool, randStart, randEnd);
 
   Kokkos::deep_copy(a.h_base, a.d_base);
 
-  double eps = (std::is_same<typename Kokkos::ArithTraits<ScalarA>::mag_type, float>::value ? 1e-4 : 1e-7);
+  double eps = TestUtils::selectEpsilonForScalarType<ScalarA>(1e-7, 1e-4, 0.1);
 
   Kokkos::View<mag_type*, Kokkos::HostSpace> expected_result("Expected Nrm1", K);
   for (int k = 0; k < K; k++) {
@@ -97,13 +84,14 @@ void impl_test_nrm1_mv(int N, int K) {
 
 template <class ScalarA, class Device>
 int test_nrm1() {
+  const int Nbig = TestUtils::is_half_v<ScalarA> ? 128 : 1024;
 #if defined(KOKKOSKERNELS_INST_LAYOUTLEFT) || \
     (!defined(KOKKOSKERNELS_ETI_ONLY) && !defined(KOKKOSKERNELS_IMPL_CHECK_ETI_CALLS))
   typedef Kokkos::View<ScalarA*, Kokkos::LayoutLeft, Device> view_type_a_ll;
   Test::impl_test_nrm1<view_type_a_ll, Device>(0);
   Test::impl_test_nrm1<view_type_a_ll, Device>(13);
-  Test::impl_test_nrm1<view_type_a_ll, Device>(1024);
-  Test::impl_test_nrm1<view_type_a_ll, Device>(132231);
+  Test::impl_test_nrm1<view_type_a_ll, Device>(Nbig);
+  if (!TestUtils::is_half_v<ScalarA>) Test::impl_test_nrm1<view_type_a_ll, Device>(132231);
 #endif
 
 #if defined(KOKKOSKERNELS_INST_LAYOUTRIGHT) || \
@@ -111,16 +99,16 @@ int test_nrm1() {
   typedef Kokkos::View<ScalarA*, Kokkos::LayoutRight, Device> view_type_a_lr;
   Test::impl_test_nrm1<view_type_a_lr, Device>(0);
   Test::impl_test_nrm1<view_type_a_lr, Device>(13);
-  Test::impl_test_nrm1<view_type_a_lr, Device>(1024);
-  Test::impl_test_nrm1<view_type_a_lr, Device>(132231);
+  Test::impl_test_nrm1<view_type_a_lr, Device>(Nbig);
+  if (!TestUtils::is_half_v<ScalarA>) Test::impl_test_nrm1<view_type_a_lr, Device>(132231);
 #endif
 
 #if (!defined(KOKKOSKERNELS_ETI_ONLY) && !defined(KOKKOSKERNELS_IMPL_CHECK_ETI_CALLS))
   typedef Kokkos::View<ScalarA*, Kokkos::LayoutStride, Device> view_type_a_ls;
   Test::impl_test_nrm1<view_type_a_ls, Device>(0);
   Test::impl_test_nrm1<view_type_a_ls, Device>(13);
-  Test::impl_test_nrm1<view_type_a_ls, Device>(1024);
-  Test::impl_test_nrm1<view_type_a_ls, Device>(132231);
+  Test::impl_test_nrm1<view_type_a_ls, Device>(Nbig);
+  if (!TestUtils::is_half_v<ScalarA>) Test::impl_test_nrm1<view_type_a_ls, Device>(132231);
 #endif
 
   return 1;
@@ -128,14 +116,15 @@ int test_nrm1() {
 
 template <class ScalarA, class Device>
 int test_nrm1_mv() {
+  const int Nbig = TestUtils::is_half_v<ScalarA> ? 128 : 1024;
 #if defined(KOKKOSKERNELS_INST_LAYOUTLEFT) || \
     (!defined(KOKKOSKERNELS_ETI_ONLY) && !defined(KOKKOSKERNELS_IMPL_CHECK_ETI_CALLS))
   typedef Kokkos::View<ScalarA**, Kokkos::LayoutLeft, Device> view_type_a_ll;
   Test::impl_test_nrm1_mv<view_type_a_ll, Device>(0, 5);
   Test::impl_test_nrm1_mv<view_type_a_ll, Device>(13, 5);
-  Test::impl_test_nrm1_mv<view_type_a_ll, Device>(1024, 5);
+  Test::impl_test_nrm1_mv<view_type_a_ll, Device>(Nbig, 5);
   Test::impl_test_nrm1_mv<view_type_a_ll, Device>(789, 1);
-  Test::impl_test_nrm1_mv<view_type_a_ll, Device>(132231, 5);
+  if (!TestUtils::is_half_v<ScalarA>) Test::impl_test_nrm1_mv<view_type_a_ll, Device>(132231, 5);
 #endif
 
 #if defined(KOKKOSKERNELS_INST_LAYOUTRIGHT) || \
@@ -143,22 +132,36 @@ int test_nrm1_mv() {
   typedef Kokkos::View<ScalarA**, Kokkos::LayoutRight, Device> view_type_a_lr;
   Test::impl_test_nrm1_mv<view_type_a_lr, Device>(0, 5);
   Test::impl_test_nrm1_mv<view_type_a_lr, Device>(13, 5);
-  Test::impl_test_nrm1_mv<view_type_a_lr, Device>(1024, 5);
+  Test::impl_test_nrm1_mv<view_type_a_lr, Device>(Nbig, 5);
   Test::impl_test_nrm1_mv<view_type_a_lr, Device>(789, 1);
-  Test::impl_test_nrm1_mv<view_type_a_lr, Device>(132231, 5);
+  if (!TestUtils::is_half_v<ScalarA>) Test::impl_test_nrm1_mv<view_type_a_lr, Device>(132231, 5);
 #endif
 
 #if (!defined(KOKKOSKERNELS_ETI_ONLY) && !defined(KOKKOSKERNELS_IMPL_CHECK_ETI_CALLS))
   typedef Kokkos::View<ScalarA**, Kokkos::LayoutStride, Device> view_type_a_ls;
   Test::impl_test_nrm1_mv<view_type_a_ls, Device>(0, 5);
   Test::impl_test_nrm1_mv<view_type_a_ls, Device>(13, 5);
-  Test::impl_test_nrm1_mv<view_type_a_ls, Device>(1024, 5);
+  Test::impl_test_nrm1_mv<view_type_a_ls, Device>(Nbig, 5);
   Test::impl_test_nrm1_mv<view_type_a_ls, Device>(789, 1);
-  Test::impl_test_nrm1_mv<view_type_a_ls, Device>(132231, 5);
+  if (!TestUtils::is_half_v<ScalarA>) Test::impl_test_nrm1_mv<view_type_a_ls, Device>(132231, 5);
 #endif
 
   return 1;
 }
+
+#if defined(KOKKOSKERNELS_INST_HALF) || \
+    (!defined(KOKKOSKERNELS_ETI_ONLY) && !defined(KOKKOSKERNELS_IMPL_CHECK_ETI_CALLS) && !KOKKOS_HALF_T_IS_FLOAT)
+TEST_F(TestCategory, nrm1_half) {
+  Kokkos::Profiling::pushRegion("KokkosBlas::Test::nrm1_half");
+  test_nrm1<Kokkos::Experimental::half_t, TestDevice>();
+  Kokkos::Profiling::popRegion();
+}
+TEST_F(TestCategory, nrm1_mv_half) {
+  Kokkos::Profiling::pushRegion("KokkosBlas::Test::nrm1_mv_half");
+  test_nrm1_mv<Kokkos::Experimental::half_t, TestDevice>();
+  Kokkos::Profiling::popRegion();
+}
+#endif
 
 #if defined(KOKKOSKERNELS_INST_FLOAT) || \
     (!defined(KOKKOSKERNELS_ETI_ONLY) && !defined(KOKKOSKERNELS_IMPL_CHECK_ETI_CALLS))

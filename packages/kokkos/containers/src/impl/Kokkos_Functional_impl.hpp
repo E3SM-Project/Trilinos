@@ -1,18 +1,5 @@
-//@HEADER
-// ************************************************************************
-//
-//                        Kokkos v. 4.0
-//       Copyright (2022) National Technology & Engineering
-//               Solutions of Sandia, LLC (NTESS).
-//
-// Under the terms of Contract DE-NA0003525 with NTESS,
-// the U.S. Government retains certain rights in this software.
-//
-// Part of Kokkos, under the Apache License v2.0 with LLVM Exceptions.
-// See https://kokkos.org/LICENSE for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//@HEADER
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
 
 #ifndef KOKKOS_FUNCTIONAL_IMPL_HPP
 #define KOKKOS_FUNCTIONAL_IMPL_HPP
@@ -75,6 +62,7 @@ uint32_t MurmurHash3_x86_32(const void* key, int len, uint32_t seed) {
   //----------
   // tail
 
+  // NOLINTNEXTLINE(bugprone-implicit-widening-of-multiplication-result)
   const uint8_t* tail = (const uint8_t*)(data + nblocks * 4);
 
   uint32_t k1 = 0;
@@ -88,6 +76,8 @@ uint32_t MurmurHash3_x86_32(const void* key, int len, uint32_t seed) {
       k1 = rotl32(k1, 15);
       k1 *= c2;
       h1 ^= k1;
+      break;
+    default: break;
   };
 
   //----------
@@ -121,9 +111,9 @@ KOKKOS_FORCEINLINE_FUNCTION bool bitwise_equal(T const* const a_ptr,
 
   enum {
     NUM_8  = sizeof(T),
-    NUM_16 = NUM_8 / 2,
-    NUM_32 = NUM_8 / 4,
-    NUM_64 = NUM_8 / 8
+    NUM_16 = (alignof(T) % 2 == 0) ? (NUM_8 / 2) : 0,
+    NUM_32 = (alignof(T) % 4 == 0) ? (NUM_8 / 4) : 0,
+    NUM_64 = (alignof(T) % 8 == 0) ? (NUM_8 / 8) : 0
   };
 
   union {
@@ -140,16 +130,16 @@ KOKKOS_FORCEINLINE_FUNCTION bool bitwise_equal(T const* const a_ptr,
     result = result && a.ptr64[i] == b.ptr64[i];
   }
 
-  if (NUM_64 * 2 < NUM_32) {
-    result = result && a.ptr32[NUM_64 * 2] == b.ptr32[NUM_64 * 2];
+  for (int i = NUM_64 * 2; i < NUM_32; i++) {
+    result = result && a.ptr32[i] == b.ptr32[i];
   }
 
-  if (NUM_32 * 2 < NUM_16) {
-    result = result && a.ptr16[NUM_32 * 2] == b.ptr16[NUM_32 * 2];
+  for (int i = NUM_32 * 2; i < NUM_16; i++) {
+    result = result && a.ptr16[i] == b.ptr16[i];
   }
 
-  if (NUM_16 * 2 < NUM_8) {
-    result = result && a.ptr8[NUM_16 * 2] == b.ptr8[NUM_16 * 2];
+  for (int i = NUM_16 * 2; i < NUM_8; i++) {
+    result = result && a.ptr8[i] == b.ptr8[i];
   }
 
   return result;
