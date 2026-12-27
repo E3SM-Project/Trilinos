@@ -7,11 +7,11 @@
 // *****************************************************************************
 // @HEADER
 
-#include "Teuchos_GlobalMPISession.hpp"
+#include "ROL_GlobalMPISession.hpp"
 #include "ROL_Stream.hpp"
 #include "ROL_ParameterList.hpp"
 #include "ROL_ReducedDynamicObjective.hpp"
-#include "ROL_OptimizationSolver.hpp"
+#include "ROL_Solver.hpp"
 #include "ROL_Bounds.hpp"
 #include "Tanks_DynamicConstraint.hpp"
 #include "Tanks_DynamicObjective.hpp"
@@ -24,7 +24,7 @@ int main( int argc, char* argv[] ) {
   using RealT     = double;
   using size_type = std::vector<RealT>::size_type;
 
-  Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
 
   // This little trick lets us print to std::cout only if a (dummy) command-line argument is provided.
   auto outStream = ROL::makeStreamPtr( std::cout, argc > 1 );
@@ -103,9 +103,8 @@ int main( int argc, char* argv[] ) {
     // Set up optimization problem
     ROL::Ptr<ROL::ParameterList> rol_ptr  = ROL::getParametersFromXmlFile("rol-parameters.xml");
     z->zero();
-    //ROL::OptimizationProblem<RealT> problem(obj,z,z_bnd);
-    ROL::OptimizationProblem<RealT> problem(obj,z);
-    ROL::OptimizationSolver<RealT> solver(problem,*rol_ptr);
+    const auto problem = ROL::makePtr<ROL::Problem<RealT>>(obj,z);
+    ROL::Solver<RealT> solver(problem,*rol_ptr);
     solver.solve(*outStream);
   }
   catch (std::logic_error &err) {

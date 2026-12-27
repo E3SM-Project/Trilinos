@@ -29,12 +29,9 @@
            \f]
 */
 
-#include "ROL_Algorithm.hpp"
-#include "ROL_PrimalDualActiveSetStep.hpp"
-#include "ROL_TrustRegionStep.hpp"
-#include "ROL_CompositeStep.hpp"
-#include "ROL_StatusTest.hpp"
-#include "ROL_ConstraintStatusTest.hpp"
+#include "ROL_TypeB_PrimalDualActiveSetAlgorithm.hpp"
+#include "ROL_TypeB_LinMoreAlgorithm.hpp"
+#include "ROL_TypeE_CompositeStepAlgorithm.hpp"
 #include "ROL_Types.hpp"
 
 #include "ROL_StdVector.hpp"
@@ -45,9 +42,8 @@
 #include "ROL_Bounds.hpp"
 
 #include "ROL_Stream.hpp"
-#include "Teuchos_GlobalMPISession.hpp"
-#include "Teuchos_XMLParameterListHelpers.hpp"
-#include "Teuchos_LAPACK.hpp"
+#include "ROL_GlobalMPISession.hpp"
+#include "ROL_LAPACK.hpp"
 
 #include <iostream>
 #include <algorithm>
@@ -274,7 +270,7 @@ private:
     return std::sqrt(norm);
   }
 
-  void update(std::vector<Real> &u, const std::vector<Real> &s, const Real alpha=1.0) {
+  void updateVector(std::vector<Real> &u, const std::vector<Real> &s, const Real alpha=1.0) {
     for (uint i = 0; i < u.size(); i++) {
       u[i] += alpha*s[i];
     }
@@ -284,7 +280,7 @@ private:
               const std::vector<Real> &r) {
     u.assign(r.begin(),r.end());
     // Perform LDL factorization
-    Teuchos::LAPACK<int,Real> lp;
+    ROL::LAPACK<int,Real> lp;
     int nx = static_cast<int>(nx_);
     int info;
     int ldb  = nx;
@@ -320,13 +316,13 @@ private:
       tmp = rnorm;
       alpha = 1.0;
       utmp.assign(u.begin(),u.end());
-      update(utmp,s,-alpha);
+      updateVector(utmp,s,-alpha);
       compute_residual(r,up,utmp,z);
       rnorm = compute_norm(r); 
       while ( rnorm > (1.0-1.e-4*alpha)*tmp && alpha > std::sqrt(ROL::ROL_EPSILON<Real>()) ) {
         alpha /= 2.0;
         utmp.assign(u.begin(),u.end());
-        update(utmp,s,-alpha);
+        updateVector(utmp,s,-alpha);
         compute_residual(r,up,utmp,z);
         rnorm = compute_norm(r); 
       }
@@ -484,7 +480,7 @@ public:
       // Get Right Hand Side
       if ( t > 0 ) {
         apply_mass(M,sold); 
-        update(vnew,M);
+        updateVector(vnew,M);
       }
       // Solve solve adjoint system at current time step
       linear_solve(snew,d,o,vnew);
@@ -555,7 +551,7 @@ public:
       // Get Right Hand Side
       if ( t < nt_ ) {
         apply_mass(M,sold); 
-        update(vnew,M);
+        updateVector(vnew,M);
       }
       // Solve solve adjoint system at current time step
       linear_solve(snew,d,o,vnew);
@@ -713,7 +709,7 @@ private:
     return std::sqrt(compute_weighted_dot(r,r));
   }
 
-  void update(std::vector<Real> &u, const std::vector<Real> &s, const Real alpha=1.0) {
+  void updateVector(std::vector<Real> &u, const std::vector<Real> &s, const Real alpha=1.0) {
     for (uint i = 0; i < u.size(); i++) {
       u[i] += alpha*s[i];
     }
@@ -853,11 +849,11 @@ int main(int argc, char *argv[]) {
   typedef ROL::Vector<RealT>     V;
   typedef ROL::StdVector<RealT>  SV;
   
-  typedef typename vector::size_type uint;
+  typedef typename vector::size_type luint;
   
       
 
-  Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
 
   // This little trick lets us print to std::cout only if a (dummy) command-line argument is provided.
   int iprint     = argc - 1;
@@ -874,8 +870,8 @@ int main(int argc, char *argv[]) {
 
   try {
     // Initialize objective function.
-    uint nx     = 64;   // Set spatial discretization.
-    uint nt     = 10;   // Set temporal discretization.
+    luint nx     = 64;   // Set spatial discretization.
+    luint nt     = 10;   // Set temporal discretization.
     RealT T     = 1.0;   // Set end time.
     RealT alpha = 1.e-3; // Set penalty parameter.
     RealT eps   = 5.e-1; // Set conductivity 
@@ -889,10 +885,10 @@ int main(int argc, char *argv[]) {
     ROL::Ptr<vector> yz_ptr = ROL::makePtr<vector>(nt, 1.0);
     ROL::Ptr<vector> yu_ptr = ROL::makePtr<vector>(nx*nt, 1.0);
 
-    for (uint i=0; i<nt; i++) {
+    for (luint i=0; i<nt; i++) {
       (*xz_ptr)[i] = (RealT)rand()/(RealT)RAND_MAX;
       (*yz_ptr)[i] = (RealT)rand()/(RealT)RAND_MAX;
-      for (uint n=0; n<nx; n++) {
+      for (luint n=0; n<nx; n++) {
         (*xu_ptr)[i*nx + n] = (RealT)rand()/(RealT)RAND_MAX;
         (*yu_ptr)[i*nx + n] = (RealT)rand()/(RealT)RAND_MAX;
       }
@@ -926,8 +922,8 @@ int main(int argc, char *argv[]) {
     ROL::Ptr<V> cp = ROL::makePtrFromRef(c);
 
     // Initialize reduced objective function
-    ROL::Ptr<ROL::Objective_SimOpt<RealT> > pobj  = ROL::makePtrFromRef(obj);
-    ROL::Ptr<ROL::Constraint_SimOpt<RealT> > pcon = ROL::makePtrFromRef(con);
+    ROL::Ptr<ROL::Objective_SimOpt<RealT>> pobj  = ROL::makePtrFromRef(obj);
+    ROL::Ptr<ROL::Constraint_SimOpt<RealT>> pcon = ROL::makePtrFromRef(con);
     ROL::Reduced_Objective_SimOpt<RealT> robj(pobj,pcon,xup,xzp,cp);
 
     // Check deriatives.
@@ -964,46 +960,34 @@ int main(int argc, char *argv[]) {
     parlist->sublist("Step").sublist("Primal Dual Active Set").set("Dual Scaling",(alpha>0.0)?alpha:1.e-4);
     parlist->sublist("General").sublist("Secant").set("Use as Hessian",true);
     // Status test parameters.
-    parlist->sublist("Status Test").set("Gradient Tolerance",1.e-12);
+    parlist->sublist("Status Test").set("Gradient Tolerance",1.e-8);
+    parlist->sublist("Status Test").set("Constraint Tolerance",1.e-10);
     parlist->sublist("Status Test").set("Step Tolerance",1.e-14);
     parlist->sublist("Status Test").set("Iteration Limit",100);
     // Define algorithm.
-    ROL::Ptr<ROL::Step<RealT>>       step   = ROL::makePtr<ROL::PrimalDualActiveSetStep<RealT>>(*parlist);
-    ROL::Ptr<ROL::StatusTest<RealT>> status = ROL::makePtr<ROL::StatusTest<RealT>>(*parlist);
-    ROL::Ptr<ROL::Algorithm<RealT>>  algo   = ROL::makePtr<ROL::Algorithm<RealT>>(step,status,false);
+    const auto algo_pd = ROL::makePtr<ROL::TypeB::PrimalDualActiveSetAlgorithm<RealT>>(*parlist);
     // Run algorithm.
     xz.zero();
     std::clock_t timer_pdas = std::clock();
-    algo->run(xz, robj, icon, true, *outStream);
+    algo_pd->run(xz, robj, icon, *outStream);
     *outStream << "Primal Dual Active Set required " << (std::clock()-timer_pdas)/(RealT)CLOCKS_PER_SEC 
                << " seconds.\n";
 
     // Projected Newton.
-    // re-load parameters
-    Teuchos::updateParametersFromXmlFile( filename, parlist.ptr() );
-    // Set algorithm.
-    step   = ROL::makePtr<ROL::TrustRegionStep<RealT>>(*parlist);
-    status = ROL::makePtr<ROL::StatusTest<RealT>>(*parlist);
-    algo   = ROL::makePtr<ROL::Algorithm<RealT>>(step,status,false);
+    const auto algo_tr = ROL::makePtr<ROL::TypeB::LinMoreAlgorithm<RealT>>(*parlist);
     // Run Algorithm
     xz.zero();
     std::clock_t timer_tr = std::clock();
-    algo->run(xz, robj, icon, true, *outStream);
+    algo_tr->run(xz, robj, icon, *outStream);
     *outStream << "Projected Newton required " << (std::clock()-timer_tr)/(RealT)CLOCKS_PER_SEC 
                << " seconds.\n";
 
     // Composite step.
-    parlist->sublist("Status Test").set("Gradient Tolerance",1.e-12);
-    parlist->sublist("Status Test").set("Constraint Tolerance",1.e-10);
-    parlist->sublist("Status Test").set("Step Tolerance",1.e-14);
-    parlist->sublist("Status Test").set("Iteration Limit",100);
-    // Set algorithm.
-    step   = ROL::makePtr<ROL::CompositeStep<RealT>>(*parlist);
-    status = ROL::makePtr<ROL::ConstraintStatusTest<RealT>>(*parlist);
-    algo   = ROL::makePtr<ROL::Algorithm<RealT>>(step,status,false);
+    const auto algo_cs = ROL::makePtr<ROL::TypeE::CompositeStepAlgorithm<RealT>>(*parlist);
+    // Run Algorithm
     x.zero();
     std::clock_t timer_cs = std::clock();
-    algo->run(x, g, l, c, obj, con, true, *outStream);
+    algo_cs->run(x, g, obj, con, l, c, *outStream);
     *outStream << "Composite Step required " << (std::clock()-timer_cs)/(RealT)CLOCKS_PER_SEC 
                << " seconds.\n";
   }

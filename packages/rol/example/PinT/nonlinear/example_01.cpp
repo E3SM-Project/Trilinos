@@ -22,11 +22,11 @@
 #include "dynamicConstraint.hpp"
 #include "dynamicObjective.hpp"
 
-#include "Teuchos_GlobalMPISession.hpp"
+#include "ROL_GlobalMPISession.hpp"
 #include "ROL_Stream.hpp"
 #include "ROL_ParameterList.hpp"
 #include "ROL_ReducedDynamicObjective.hpp"
-#include "ROL_OptimizationSolver.hpp"
+#include "ROL_Solver.hpp"
 #include "ROL_Bounds.hpp"
 #include "ROL_DynamicConstraintCheck.hpp"
 #include "ROL_DynamicObjectiveCheck.hpp"
@@ -37,9 +37,9 @@
 int main(int argc, char *argv[]) {
   //feenableexcept(FE_DIVBYZERO | FE_INVALID | FE_OVERFLOW);
   using RealT = double;
-  using uint  = std::vector<RealT>::size_type;
+  using luint  = std::vector<RealT>::size_type;
 
-  Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
 
   // This little trick lets us print to std::cout only if a (dummy) command-line argument is provided.
   ROL::Ptr<std::ostream> outStream = ROL::makeStreamPtr( std::cout, argc > 1 );
@@ -50,7 +50,7 @@ int main(int argc, char *argv[]) {
     // Parse input parameter list
     ROL::Ptr<ROL::ParameterList> pl = ROL::getParametersFromXmlFile("input_ex01.xml");
     bool derivCheck = pl->get("Derivative Check",         true); // Check derivatives.
-    uint nt         = pl->get("Temporal Discretization",   100); // Set temporal discretization.
+    luint nt         = pl->get("Temporal Discretization",   100); // Set temporal discretization.
     RealT T         = pl->get("End Time",                  1.0); // Set end time.
     RealT dt        = T/(static_cast<RealT>(nt)-1.0);
 
@@ -72,7 +72,7 @@ int main(int argc, char *argv[]) {
 
     // Construct reduced dynamic objective
     std::vector<ROL::TimeStamp<RealT>> timeStamp(nt);
-    for( uint k=0; k<nt; ++k ) {
+    for( luint k=0; k<nt; ++k ) {
       timeStamp.at(k).t.resize(2);
       timeStamp.at(k).t.at(0) = k*dt;
       timeStamp.at(k).t.at(1) = (k+1)*dt;
@@ -104,9 +104,8 @@ int main(int argc, char *argv[]) {
     // Set up optimization problem
     ROL::Ptr<ROL::ParameterList> pl_rol = ROL::getParametersFromXmlFile("input_rol.xml");
     z->zero();
-    //ROL::OptimizationProblem<RealT> problem(obj,z,z_bnd);
-    ROL::OptimizationProblem<RealT> problem(obj,z);
-    ROL::OptimizationSolver<RealT> solver(problem,*pl_rol);
+    const auto problem = ROL::makePtr<ROL::Problem<RealT>>(obj,z);
+    ROL::Solver<RealT> solver(problem,*pl_rol);
     solver.solve(*outStream);
   }
   catch (std::logic_error& err) {

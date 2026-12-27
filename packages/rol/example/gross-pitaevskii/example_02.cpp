@@ -48,8 +48,7 @@
 #include<algorithm>
 #include<string>
 #include"example_02.hpp"
-#include "ROL_ConstraintStatusTest.hpp"
-#include "ROL_CompositeStep.hpp"
+#include "ROL_TypeE_CompositeStepAlgorithm.hpp"
 
 typedef double RealT;
 
@@ -57,7 +56,7 @@ int main(int argc, char **argv) {
 
     
     // Set up MPI
-    Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+    ROL::GlobalMPISession mpiSession(&argc, &argv);
 
     // This little trick lets us print to std::cout only if a (dummy) command-line argument is provided.
     int iprint     = argc - 1;
@@ -144,6 +143,7 @@ int main(int argc, char **argv) {
 
     // Define algorithm.
     std::string stepname = "Composite Step";
+    parlist.sublist("General").set("Output Level",1);
     parlist.sublist("Step").sublist(stepname).sublist("Optimality System Solver").set("Nominal Relative Tolerance",1e-4);
     parlist.sublist("Step").sublist(stepname).sublist("Optimality System Solver").set("Fix Tolerance",true);
     parlist.sublist("Step").sublist(stepname).sublist("Tangential Subproblem Solver").set("Iteration Limit",20);
@@ -153,14 +153,10 @@ int main(int argc, char **argv) {
     parlist.sublist("Status Test").set("Constraint Tolerance",1.e-12);
     parlist.sublist("Status Test").set("Step Tolerance",1.e-14);
     parlist.sublist("Status Test").set("Iteration Limit",100);
-    ROL::Ptr<ROL::StatusTest<RealT>>
-      status = ROL::makePtr<ROL::ConstraintStatusTest<RealT>>(parlist);
-    ROL::Ptr<ROL::Step<RealT>>
-      step = ROL::makePtr<ROL::CompositeStep<RealT>>(parlist);
-    ROL::Algorithm<RealT> algo(step,status,false);
+    ROL::TypeE::CompositeStepAlgorithm<RealT> algo(parlist);
 
     // Run algorithm.
-    algo.run(psi, g, lam, c, obj, constr, true, *outStream);
+    algo.run(psi, g, obj, constr, lam, c, *outStream);
 
     if(algo.getState()->gnorm>1e-6) {
         errorFlag += 1; 

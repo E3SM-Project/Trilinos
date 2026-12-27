@@ -13,11 +13,9 @@
 */
 
 #include "ROL_SimpleEqConstrained.hpp"
-#include "ROL_Algorithm.hpp"
-#include "ROL_ConstraintStatusTest.hpp"
-#include "ROL_CompositeStep.hpp"
+#include "ROL_TypeE_CompositeStepAlgorithm.hpp"
 #include "ROL_Stream.hpp"
-#include "Teuchos_GlobalMPISession.hpp"
+#include "ROL_GlobalMPISession.hpp"
 
 #include <iostream>
 
@@ -410,11 +408,11 @@ int dimension() const {return static_cast<int>(std_vec_->size());}
 int main(int argc, char *argv[]) {
 
   typedef std::vector<RealT>         vector;
-  typedef typename vector::size_type uint;
+  typedef typename vector::size_type luint;
 
     
 
-  Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
 
   // This little trick lets us print to std::cout only if a (dummy) command-line argument is provided.
   int iprint     = argc - 1;
@@ -431,8 +429,8 @@ int main(int argc, char *argv[]) {
 
   try {
 
-    uint dim = 5;
-    uint nc = 3;
+    luint dim = 5;
+    luint nc = 3;
     ROL::Ptr<ROL::Objective<RealT> > obj;
     ROL::Ptr<ROL::Constraint<RealT> > constr;
     ROL::Ptr<vector> x_ptr = ROL::makePtr<vector>(dim, 0.0);
@@ -464,14 +462,14 @@ int main(int argc, char *argv[]) {
     ConStdVector<RealT> vc(vc_ptr);
     ConDualStdVector<RealT> vl(vl_ptr);
     // set xtest, d, v
-    for (uint i=0; i<dim; i++) {
+    for (luint i=0; i<dim; i++) {
       (*xtest_ptr)[i] = ( (RealT)rand() / (RealT)RAND_MAX ) * (right - left) + left;
       (*d_ptr)[i] = ( (RealT)rand() / (RealT)RAND_MAX ) * (right - left) + left;
       (*gd_ptr)[i] = ( (RealT)rand() / (RealT)RAND_MAX ) * (right - left) + left;
       (*v_ptr)[i] = ( (RealT)rand() / (RealT)RAND_MAX ) * (right - left) + left;
     }
     // set vc, vl
-    for (uint i=0; i<nc; i++) {
+    for (luint i=0; i<nc; i++) {
       (*vc_ptr)[i] = ( (RealT)rand() / (RealT)RAND_MAX ) * (right - left) + left;
       (*vl_ptr)[i] = ( (RealT)rand() / (RealT)RAND_MAX ) * (right - left) + left;
     }
@@ -493,6 +491,7 @@ int main(int argc, char *argv[]) {
     // Define algorithm.
     ROL::ParameterList parlist;
     std::string stepname = "Composite Step";
+    parlist.sublist("General").set("Output Level",1);
     parlist.sublist("Step").sublist(stepname).sublist("Optimality System Solver").set("Nominal Relative Tolerance",1.e-4);
     parlist.sublist("Step").sublist(stepname).sublist("Optimality System Solver").set("Fix Tolerance",true);
     parlist.sublist("Step").sublist(stepname).sublist("Tangential Subproblem Solver").set("Iteration Limit",20);
@@ -502,21 +501,13 @@ int main(int argc, char *argv[]) {
     parlist.sublist("Status Test").set("Constraint Tolerance",1.e-12);
     parlist.sublist("Status Test").set("Step Tolerance",1.e-18);
     parlist.sublist("Status Test").set("Iteration Limit",100);
-    ROL::Ptr<ROL::Step<RealT>>
-      step = ROL::makePtr<ROL::CompositeStep<RealT>>(parlist);
-    ROL::Ptr<ROL::StatusTest<RealT>>
-      status = ROL::makePtr<ROL::ConstraintStatusTest<RealT>>(parlist);
-    ROL::Algorithm<RealT> algo(step,status,false);
+    ROL::TypeE::CompositeStepAlgorithm<RealT> algo(parlist);
 
     // Run Algorithm
     vl.zero();
     //(*x_ptr)[0] = 3.0; (*x_ptr)[1] = 2.0; (*x_ptr)[2] = 2.0; (*x_ptr)[3] = 1.0; (*x_ptr)[4] = 1.0;
     //(*x_ptr)[0] = -5.0; (*x_ptr)[1] = -5.0; (*x_ptr)[2] = -5.0; (*x_ptr)[3] = -6.0; (*x_ptr)[4] = -6.0;
-
-    std::vector<std::string> output = algo.run(x, g, vl, vc, *obj, *constr, false);
-    for ( uint i = 0; i < output.size(); i++ ) {
-      *outStream << output[i];
-    }
+    algo.run(x, g, *obj, *constr, vl, vc, *outStream);
 
     // Compute Error
     *outStream << "\nReference solution x_r =\n";

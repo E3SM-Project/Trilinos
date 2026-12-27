@@ -1,19 +1,10 @@
 #ifndef ROL_DIODECIRCUIT_HPP
 #define ROL_DIODECIRCUIT_HPP
 
-#include "ROL_Algorithm.hpp"
-#include "ROL_TrustRegionStep.hpp"
-#include "ROL_CompositeStep.hpp"
-#include "ROL_ConstraintStatusTest.hpp"
-#include "ROL_Types.hpp"
-#include "ROL_Stream.hpp"
-#include "Teuchos_GlobalMPISession.hpp"
-#include "Teuchos_XMLParameterListHelpers.hpp"
-#include "Teuchos_LAPACK.hpp"
-
 #include <iostream>
 #include <algorithm>
 
+#include "ROL_Types.hpp"
 #include "ROL_StdVector.hpp"
 #include "ROL_Vector_SimOpt.hpp"
 #include "ROL_Constraint_SimOpt.hpp"

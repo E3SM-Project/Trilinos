@@ -16,7 +16,7 @@
 #include "ROL_GetTestProblems.hpp"
 #include "ROL_TypeU_TrustRegionAlgorithm.hpp"
 #include "ROL_Stream.hpp"
-#include "Teuchos_GlobalMPISession.hpp"
+#include "ROL_GlobalMPISession.hpp"
 
 #include <iostream>
 #include <unordered_map>
@@ -27,7 +27,7 @@ typedef double RealT;
 int main(int argc, char *argv[]) {
   //feenableexcept(FE_INVALID | FE_OVERFLOW);
 
-  Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
 
   // This little trick lets us print to std::cout only if a (dummy) command-line argument is provided.
   int iprint     = argc - 1;
@@ -61,10 +61,12 @@ int main(int argc, char *argv[]) {
     for ( ROL::ETestOptProblem objFunc = ROL::TESTOPTPROBLEM_ROSENBROCK;
           objFunc < ROL::TESTOPTPROBLEM_LAST; objFunc++ ) {
       std::vector<ROL::Ptr<ROL::Vector<RealT>>> z;
-      ROL::Ptr<ROL::OptimizationProblem<RealT>> problem;
-      ROL::GetTestProblem<RealT>(problem,x0,z,objFunc);
-      e = x0->clone();
-      x = x0->clone();
+      ROL::Ptr<ROL::Problem<RealT>> problem;
+      ROL::GetTestProblem<RealT>(problem,x,z,objFunc);
+      problem->finalize(false,false,*outStream);
+      e  = x->clone();
+      x0 = x->clone();
+      x0->set(*x);
       if (problem->getProblemType() == ROL::TYPE_U
           && objFunc != ROL::TESTOPTPROBLEM_MINIMAX1
           && objFunc != ROL::TESTOPTPROBLEM_MINIMAX2
@@ -93,10 +95,8 @@ int main(int argc, char *argv[]) {
           algo = ROL::makePtr<ROL::TypeU::TrustRegionAlgorithm<RealT>>(*parlist);
 
           // Run Solver
-          x->set(*x0);
-          algo->run(*x,
-                    *problem->getObjective(),
-                    *outStream);
+	  x->set(*x0);
+          algo->run(*problem,*outStream);
 
           // Compute Error
           e->zero();

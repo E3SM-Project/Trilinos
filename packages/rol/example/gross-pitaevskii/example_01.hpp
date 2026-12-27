@@ -36,15 +36,13 @@
 #include <iostream>
 
 #include "ROL_Stream.hpp"
-#include "Teuchos_GlobalMPISession.hpp"
+#include "ROL_GlobalMPISession.hpp"
 
 #include "ROL_ParameterList.hpp"
 #include "ROL_StdVector.hpp"
 #include "ROL_Objective.hpp"
 #include "ROL_Constraint.hpp"
-#include "ROL_Algorithm.hpp"
-#include "ROL_CompositeStep.hpp"
-#include "ROL_ConstraintStatusTest.hpp"
+#include "ROL_TypeE_CompositeStepAlgorithm.hpp"
 
 
 using namespace ROL;
@@ -111,8 +109,8 @@ private:
 
   public: 
 
-  Objective_GrossPitaevskii(const Real &g, const Vector<Real> &V) : g_(g),  
-    Vp_(getVector(V))  {
+  Objective_GrossPitaevskii(const Real &g, const Vector<Real> &pV) : g_(g),
+    Vp_(getVector(pV))  {
     nx_ = Vp_->size(); 
     dx_ = (1.0/(1.0+nx_));
   }

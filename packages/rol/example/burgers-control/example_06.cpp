@@ -12,9 +12,7 @@
            full-space methods.
 */
 
-#include "ROL_Algorithm.hpp"
-#include "ROL_TrustRegionStep.hpp"
-#include "ROL_StatusTest.hpp"
+#include "ROL_TypeU_TrustRegionAlgorithm.hpp"
 
 #include "ROL_Reduced_Objective_SimOpt.hpp"
 //#include "ROL_HMCRObjective.hpp"
@@ -25,7 +23,7 @@
 #include "ROL_MonteCarloGenerator.hpp"
 
 #include "ROL_Stream.hpp"
-#include "Teuchos_GlobalMPISession.hpp"
+#include "ROL_GlobalMPISession.hpp"
 #include "Teuchos_Comm.hpp"
 #include "Teuchos_DefaultComm.hpp"
 #include "Teuchos_CommHelpers.hpp"
@@ -45,7 +43,7 @@ typedef H1VectorPrimal<RealT> DualConstraintVector;
 
 int main(int argc, char *argv[]) {
 
-  Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
 
   auto comm = ROL::toPtr(Teuchos::DefaultComm<int>::getComm());
 
@@ -207,14 +205,10 @@ int main(int argc, char *argv[]) {
     std::string filename = "input.xml";
     auto parlist = ROL::getParametersFromXmlFile( filename );
     // DEFINE ALGORITHM
-    ROL::Ptr<ROL::Step<RealT>>
-      step = ROL::makePtr<ROL::TrustRegionStep<RealT>>(*parlist);
-    ROL::Ptr<ROL::StatusTest<RealT>>
-      status = ROL::makePtr<ROL::StatusTest<RealT>>(*parlist);
-    ROL::Algorithm<RealT> algo(step,status,false);
+    ROL::TypeU::TrustRegionAlgorithm<RealT> algo(*parlist);
     // RUN OPTIMIZATION
     z.zero();
-    algo.run(z, g, *obj, print0, *outStream0);
+    algo.run(z, g, *obj, *outStream0);
     /*************************************************************************/
     /************* PRINT CONTROL AND STATE TO SCREEN *************************/
     /*************************************************************************/

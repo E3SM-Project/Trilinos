@@ -7,30 +7,30 @@
 // *****************************************************************************
 // @HEADER
 
-#include "Teuchos_XMLParameterListHelpers.hpp"
 #include "Teuchos_DefaultComm.hpp"
 
 #include "example_sincos.hpp"
 #include "ROL_TempusReducedObjective.hpp"
-#include "ROL_OptimizationProblem.hpp"
-#include "ROL_OptimizationSolver.hpp"
+#include "ROL_Problem.hpp"
+#include "ROL_Solver.hpp"
 #include "ROL_RandomVector.hpp"
+#include <fstream>
+#include <iostream>
 
 // ************************************************************
 // ************************************************************
 int main(int argc, char *argv[])
 {
   using Teuchos::RCP;
-  using Teuchos::ParameterList;
+  using ROL::ParameterList;
   using Teuchos::sublist;
   using Teuchos::getParametersFromXmlFile;
 
-  Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
 
   // Save ROL output to rol.out
-  std::ofstream fout;
+  std::ofstream fout("rol.out");
   fout.rdbuf()->pubsetbuf(0, 0); // Set's to unbuffered (must be called before open())
-  fout.open("rol.out");
   ROL::Ptr<std::ostream> outStream = ROL::makePtrFromRef(fout);
 
   int errorFlag = 0;
@@ -79,9 +79,9 @@ int main(int argc, char *argv[])
 
     // Create ROL optimizer
     RCP<ParameterList> rol_pl = sublist(pList, "ROL", true);
-    RCP<ROL::Vector<double> > z = objective->create_design_vector();
-    ROL::OptimizationProblem<double> problem(objective, z);
-    ROL::OptimizationSolver<double> solver(problem, *rol_pl);
+    RCP<ROL::Vector<double>> z = objective->create_design_vector();
+    const auto problem = ROL::makePtr<ROL::Problem<double>>(objective, z);
+    ROL::Solver<double> solver(problem, *rol_pl);
     solver.solve(*outStream);
 
     RCP<ROL::ThyraVector<double> > zt =
