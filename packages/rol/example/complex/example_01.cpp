@@ -19,9 +19,9 @@
 
 #include <cmath>
 
-#include "Teuchos_GlobalMPISession.hpp"
+#include "ROL_GlobalMPISession.hpp"
 
-#include "ROL_OptimizationSolver.hpp"
+#include "ROL_Solver.hpp"
 #include "ROL_ComplexStdVector.hpp"
 #include "HermitianMatrix.hpp"
 #include "RayleighQuotient.hpp"
@@ -33,7 +33,7 @@ int main(int argc, char *argv[]) {
   using namespace  ROL;
   using RealT     = double;              
 
-  Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
 
   // This little trick lets us print to std::cout only if a (dummy) command-line argument is provided.
   int iprint     = argc - 1;
@@ -65,6 +65,7 @@ int main(int argc, char *argv[]) {
                        << d[2] << "," << d[3] << "])" << std::endl;
  
     ParameterList parlist;
+    parlist.sublist("General").set("Output Level",1);
     auto& steplist = parlist.sublist("Step");
     steplist.set("Type", "Trust Region");
 
@@ -76,13 +77,12 @@ int main(int argc, char *argv[]) {
 
     z->randomize();
 
-    auto problem = OptimizationProblem<RealT>(obj,z);
-    auto solver  = OptimizationSolver<RealT>(problem,parlist);
+    const auto problem = makePtr<Problem<RealT>>(obj,z);
+    auto solver  = Solver<RealT>(problem,parlist);
     solver.solve(os); 
 
     os << "Optimal z:" << std::endl;
     
-    z->set(*(problem.getSolutionVector()));
     z->print(os);
     
     auto tol = std::sqrt(ROL_EPSILON<RealT>());

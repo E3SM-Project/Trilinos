@@ -14,10 +14,9 @@
 #define USE_HESSVEC 1
 
 #include "ROL_GetTestProblems.hpp"
-#include "ROL_OptimizationSolver.hpp"
 #include "ROL_TypeB_PrimalDualActiveSetAlgorithm.hpp"
 #include "ROL_Stream.hpp"
-#include "Teuchos_GlobalMPISession.hpp"
+#include "ROL_GlobalMPISession.hpp"
 
 #include <iostream>
 //#include <fenv.h>
@@ -27,7 +26,7 @@ typedef double RealT;
 int main(int argc, char *argv[]) {
   //feenableexcept(FE_DIVBYZERO | FE_INVALID | FE_OVERFLOW);
 
-  Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
 
   // This little trick lets us print to std::cout only if a (dummy) command-line argument is provided.
   int iprint     = argc - 1;
@@ -58,9 +57,10 @@ int main(int argc, char *argv[]) {
       // Get Objective Function
       ROL::Ptr<ROL::Vector<RealT>> x0;
       std::vector<ROL::Ptr<ROL::Vector<RealT>>> z;
-      ROL::Ptr<ROL::OptimizationProblem<RealT>> problem;
+      ROL::Ptr<ROL::Problem<RealT>> problem;
       ROL::GetTestProblem<RealT>(problem,x0,z,prob);
-      if (problem->getProblemType() == ROL::TYPE_B) {
+      problem->finalize(false,false,*outStream);
+      if (problem->getProblemType() == ROL::TYPE_B && problem->getPolyhedralProjection()==ROL::nullPtr) {
         if ( prob != ROL::TESTOPTPROBLEM_HS5 ) {
           // PDAS parameters.
           if (prob == ROL::TESTOPTPROBLEM_HS1 ||
@@ -104,19 +104,17 @@ int main(int argc, char *argv[]) {
           parlist->sublist("General").sublist("Krylov").set("Iteration Limit", 2*dim);
 
           // Error Vector
-          ROL::Ptr<ROL::Vector<RealT>> e = problem->getSolutionVector()->clone();
+          ROL::Ptr<ROL::Vector<RealT>> e = x0->clone();
           e->zero();
 
           // Define Solver
           ROL::TypeB::PrimalDualActiveSetAlgorithm<RealT> algo(*parlist);
-          algo.run(*problem->getSolutionVector(),
-                   *problem->getObjective(),
-                   *problem->getBoundConstraint());
+          algo.run(*problem,*outStream);
 
           // Compute Error
           RealT err(ROL::ROL_INF<RealT>());
           for (int i = 0; i < static_cast<int>(z.size()); ++i) {
-            e->set(*problem->getSolutionVector());
+            e->set(*x0);
             e->axpy(static_cast<RealT>(-1),*z[i]);
             err = std::min(err,e->norm());
           }

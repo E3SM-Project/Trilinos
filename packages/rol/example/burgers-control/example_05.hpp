@@ -8,8 +8,8 @@
 // @HEADER
 
 #include "ROL_Stream.hpp"
-#include "Teuchos_LAPACK.hpp"
-#include "Teuchos_GlobalMPISession.hpp"
+#include "ROL_LAPACK.hpp"
+#include "ROL_GlobalMPISession.hpp"
 #include "Teuchos_Comm.hpp"
 #include "Teuchos_DefaultComm.hpp"
 #include "Teuchos_CommHelpers.hpp"
@@ -23,7 +23,8 @@
 #include "ROL_Objective_SimOpt.hpp"
 #include "ROL_Constraint_SimOpt.hpp"
 #include "ROL_Reduced_Objective_SimOpt.hpp"
-#include "ROL_OptimizationSolver.hpp"
+#include "ROL_StochasticProblem.hpp"
+#include "ROL_Solver.hpp"
 // ROL sample generators
 #include "ROL_MonteCarloGenerator.hpp"
 #include "ROL_StdTeuchosBatchManager.hpp"
@@ -137,7 +138,7 @@ private:
               const std::vector<Real> &r, const bool transpose = false) {
     u.assign(r.begin(),r.end());
     // Perform LDL factorization
-    Teuchos::LAPACK<int,Real> lp;
+    ROL::LAPACK<int,Real> lp;
     std::vector<Real> du2(nx_-2,0.0);
     std::vector<int> ipiv(nx_,0);
     int info;

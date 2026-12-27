@@ -14,8 +14,8 @@
 
 #include "Teuchos_Comm.hpp"
 #include "ROL_Stream.hpp"
-#include "Teuchos_GlobalMPISession.hpp"
-#include "Teuchos_XMLParameterListHelpers.hpp"
+#include "ROL_GlobalMPISession.hpp"
+#include "ROL_XMLReader.hpp"
 
 #include "Tpetra_Core.hpp"
 #include "Tpetra_Version.hpp"
@@ -27,7 +27,8 @@
 #include "ROL_Reduced_Objective_SimOpt.hpp"
 #include "ROL_MonteCarloGenerator.hpp"
 #include "ROL_SparseGridGenerator.hpp"
-#include "ROL_OptimizationSolver.hpp"
+#include "ROL_Solver.hpp"
+#include "ROL_StochasticProblem.hpp"
 #include "ROL_TpetraTeuchosBatchManager.hpp"
 
 #include "../../TOOLS/pdeconstraint.hpp"
@@ -110,7 +111,7 @@ int main(int argc, char *argv[]) {
   ROL::nullstream bhs; // outputs nothing
 
   /*** Initialize communicator. ***/
-  Teuchos::GlobalMPISession mpiSession (&argc, &argv, &bhs);
+  ROL::GlobalMPISession mpiSession (&argc, &argv, &bhs);
   ROL::Ptr<const Teuchos::Comm<int> > comm
     = Tpetra::getDefaultComm();
   ROL::Ptr<const Teuchos::Comm<int> > serial_comm
@@ -247,9 +248,10 @@ int main(int argc, char *argv[]) {
     /*************************************************************************/
     /***************** BUILD STOCHASTIC PROBLEM ******************************/
     /*************************************************************************/
-    ROL::OptimizationProblem<RealT> opt(robj,zp);
-    parlist->sublist("SOL").set("Initial Statistic", static_cast<RealT>(1));
-    opt.setStochasticObjective(*parlist,vsampler,gsampler);
+    const auto opt = ROL::makePtr<ROL::StochasticProblem<RealT>>(robj,zp);
+    parlist->sublist("SOL").sublist("Objective").set("Initial Statistic", static_cast<RealT>(1));
+    opt->makeObjectiveStochastic(*parlist,vsampler,gsampler);
+    opt->finalize(false,true,*outStream);
 
     // Run derivative checks
     bool checkDeriv = parlist->sublist("Problem").get("Check derivatives",false);
@@ -298,7 +300,7 @@ int main(int argc, char *argv[]) {
     up->zero();
     zp->zero();
     parlist->sublist("Step").set("Type","Trust Region");
-    ROL::OptimizationSolver<RealT> solver(opt,*parlist);
+    ROL::Solver<RealT> solver(opt,*parlist);
     std::clock_t timer = std::clock();
     solver.solve(*outStream);
     *outStream << "Optimization time: "
@@ -307,12 +309,13 @@ int main(int argc, char *argv[]) {
 
     parlist->sublist("General").set("Inexact Objective Function", false);
     parlist->sublist("General").set("Inexact Gradient", false);
-    ROL::OptimizationProblem<RealT> optFull(robj,zp);
-    parlist->sublist("SOL").set("Initial Statistic", static_cast<RealT>(1));
-    opt.setStochasticObjective(*parlist,sampler);
-    ROL::Algorithm<RealT> algoFull("Trust Region",*parlist,false);
+    const auto optFull = ROL::makePtr<ROL::StochasticProblem<RealT>>(robj,zp);
+    parlist->sublist("SOL").sublist("Objective").set("Initial Statistic", static_cast<RealT>(1));
+    optFull->makeObjectiveStochastic(*parlist,sampler);
+    optFull->finalize(false,true,*outStream);
+    ROL::Solver<RealT> solverFull(optFull,*parlist);
     std::clock_t timerFull = std::clock();
-    algoFull.run(optFull,true,*outStream);
+    solverFull.solve(*outStream);
     *outStream << "Optimization time: "
                << static_cast<RealT>(std::clock()-timerFull)/static_cast<RealT>(CLOCKS_PER_SEC)
                << " seconds." << std::endl << std::endl;

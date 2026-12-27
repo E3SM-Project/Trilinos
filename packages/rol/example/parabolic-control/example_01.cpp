@@ -8,19 +8,16 @@
 // @HEADER
 
 /*! \file  example_02.cpp
-    \brief Shows how to solve a linear-quadratic parabolic control problem 
+    \brief Shows how to solve a linear-quadratic parabolic control problem
            with bound constraints.
 */
 
-#include "ROL_Algorithm.hpp"
-#include "ROL_TrustRegionStep.hpp"
-#include "ROL_PrimalDualActiveSetStep.hpp"
-#include "ROL_StatusTest.hpp"
+#include "ROL_TypeB_LinMoreAlgorithm.hpp"
+#include "ROL_TypeB_PrimalDualActiveSetAlgorithm.hpp"
 #include "ROL_Types.hpp"
 #include "ROL_Stream.hpp"
-#include "Teuchos_GlobalMPISession.hpp"
-#include "Teuchos_XMLParameterListHelpers.hpp"
-#include "Teuchos_LAPACK.hpp"
+#include "ROL_GlobalMPISession.hpp"
+#include "ROL_LAPACK.hpp"
 
 #include <iostream>
 #include <fstream>
@@ -49,18 +46,18 @@ private:
   Real dt_;
 
   ROL::Ptr<const vector> getVector( const V& x ) {
-    
-    return dynamic_cast<const SV&>(x).getVector(); 
+
+    return dynamic_cast<const SV&>(x).getVector();
   }
 
   ROL::Ptr<vector> getVector( V& x ) {
-    
-    return dynamic_cast<SV&>(x).getVector();  
+
+    return dynamic_cast<SV&>(x).getVector();
   }
 
 public:
 
-  Objective_PoissonControl(std::vector<Real> &u0, Real alpha = 1.e-4, uint nx = 128, uint nt = 100, Real T = 1) 
+  Objective_PoissonControl(std::vector<Real> &u0, Real alpha = 1.e-4, uint nx = 128, uint nt = 100, Real T = 1)
     : u0_(u0), alpha_(alpha), nx_(nx), nt_(nt), T_(T) {
     dx_ = 1.0/((Real)nx-1.0);
     dt_ = T/((Real)nt-1);
@@ -88,7 +85,7 @@ public:
     d[nx_-1] = dx_/3.0 + dt_/dx_;
     std::vector<Real> o(nx_-1,dx_/6.0 - dt_/dx_);
     // Perform LDL factorization
-    Teuchos::LAPACK<int,Real> lp;
+    ROL::LAPACK<int,Real> lp;
     int info;
     int ldb  = nx_;
     int nhrs = 1;
@@ -117,7 +114,7 @@ public:
     d[nx_-1] = dx_/3.0 + dt_/dx_;
     std::vector<Real> o(nx_-1,dx_/6.0 - dt_/dx_);
     // Perform LDL factorization
-    Teuchos::LAPACK<int,Real> lp;
+    ROL::LAPACK<int,Real> lp;
     int info;
     int ldb  = nx_;
     int nhrs = 1;
@@ -153,7 +150,7 @@ public:
     d[nx_-1] = dx_/3.0 + dt_/dx_;
     std::vector<Real> o(nx_-1,dx_/6.0 - dt_/dx_);
     // Perform LDL factorization
-    Teuchos::LAPACK<int,Real> lp;
+    ROL::LAPACK<int,Real> lp;
     int info;
     int ldb  = nx_;
     int nhrs = 1;
@@ -187,7 +184,7 @@ public:
     d[nx_-1] = dx_/3.0 + dt_/dx_;
     std::vector<Real> o(nx_-1,dx_/6.0 - dt_/dx_);
     // Perform LDL factorization
-    Teuchos::LAPACK<int,Real> lp;
+    ROL::LAPACK<int,Real> lp;
     int info;
     int ldb  = nx_;
     int nhrs = 1;
@@ -225,7 +222,7 @@ public:
 
   Real value( const ROL::Vector<Real> &z, Real &tol ) {
 
-    
+
     ROL::Ptr<const vector> zp = getVector(z);
 
     // SOLVE STATE EQUATION
@@ -266,7 +263,7 @@ public:
 
   void gradient( ROL::Vector<Real> &g, const ROL::Vector<Real> &z, Real &tol ) {
 
-    
+
     ROL::Ptr<const vector> zp = getVector(z);
     ROL::Ptr<vector> gp = getVector(g);
 
@@ -285,7 +282,7 @@ public:
 
   void hessVec( ROL::Vector<Real> &hv, const ROL::Vector<Real> &v, const ROL::Vector<Real> &z, Real &tol ) {
 
-    
+
     ROL::Ptr<const vector> vp = getVector(v);
     ROL::Ptr<vector> hvp = getVector(hv);
 
@@ -311,9 +308,9 @@ int main(int argc, char *argv[]) {
   typedef ROL::Vector<RealT>    V;
   typedef ROL::StdVector<RealT> SV;
 
-  typedef typename vector::size_type uint;
+  typedef typename vector::size_type luint;
 
-  Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
 
   // This little trick lets us print to std::cout only if a (dummy) command-line argument is provided.
   int iprint     = argc - 1;
@@ -330,8 +327,8 @@ int main(int argc, char *argv[]) {
 
   try {
     // Initialize objective function.
-    uint nx     = 100;   // Set spatial discretization.
-    uint nt     = 300;   // Set temporal discretization.
+    luint nx     = 100;   // Set spatial discretization.
+    luint nt     = 300;   // Set temporal discretization.
     RealT T     = 1.0;   // Set end time.
     RealT alpha = 1.e-2; // Set penalty parameter.
     vector u0(nx,0.0); // Set initial conditions
@@ -341,7 +338,7 @@ int main(int argc, char *argv[]) {
     ROL::Ptr<vector> x_ptr = ROL::makePtr<vector>(nt, 0.0);
     ROL::Ptr<vector> y_ptr = ROL::makePtr<vector>(nt, 0.0);
 
-    for (uint i=0; i<nt; i++) {
+    for (luint i=0; i<nt; i++) {
       (*x_ptr)[i] = (RealT)rand()/(RealT)RAND_MAX;
       (*y_ptr)[i] = (RealT)rand()/(RealT)RAND_MAX;
     }
@@ -377,16 +374,14 @@ int main(int argc, char *argv[]) {
     parlist->sublist("Status Test").set("Step Tolerance",1.e-14);
     parlist->sublist("Status Test").set("Iteration Limit",100);
     // Define algorithm.
-    ROL::Ptr<ROL::Step<RealT>>       step   = ROL::makePtr<ROL::PrimalDualActiveSetStep<RealT>>(*parlist);
-    ROL::Ptr<ROL::StatusTest<RealT>> status = ROL::makePtr<ROL::StatusTest<RealT>>(*parlist);
-    ROL::Ptr<ROL::Algorithm<RealT>>  algo   = ROL::makePtr<ROL::Algorithm<RealT>>(step,status,false);
+    const auto algo_pd = ROL::makePtr<ROL::TypeB::PrimalDualActiveSetAlgorithm<RealT>>(*parlist);
     // Run algorithm.
     x.zero();
-    algo->run(x, obj, icon, true, *outStream);
+    algo_pd->run(x, obj, icon, *outStream);
     // Output control to file.
     std::ofstream file;
     file.open("control_PDAS.txt");
-    for ( uint i = 0; i < nt; i++ ) {
+    for ( luint i = 0; i < nt; i++ ) {
       file << (*x_ptr)[i] << "\n";
     }
     file.close();
@@ -395,21 +390,19 @@ int main(int argc, char *argv[]) {
     // re-load parameters
     Teuchos::updateParametersFromXmlFile( filename, parlist.ptr() );
     // Set algorithm.
-    step   = ROL::makePtr<ROL::TrustRegionStep<RealT>>(*parlist);
-    status = ROL::makePtr<ROL::StatusTest<RealT>>(*parlist);
-    algo   = ROL::makePtr<ROL::Algorithm<RealT>>(step,status,false);
+    const auto algo_tr = ROL::makePtr<ROL::TypeB::LinMoreAlgorithm<RealT>>(*parlist);
 
     // Run Algorithm
     y.zero();
-    algo->run(y, obj, icon, true, *outStream);
+    algo_tr->run(y, obj, icon, *outStream);
 
     std::ofstream file_tr;
     file_tr.open("control_TR.txt");
-    for ( uint i = 0; i < nt; i++ ) {
+    for ( luint i = 0; i < nt; i++ ) {
       file_tr << (*y_ptr)[i] << "\n";
     }
     file_tr.close();
-   
+
     ROL::Ptr<V> diff = x.clone();
     diff->set(x);
     diff->axpy(-1.0,y);

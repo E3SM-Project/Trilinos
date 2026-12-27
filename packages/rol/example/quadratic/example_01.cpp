@@ -11,9 +11,7 @@
     \brief Shows how to minimize a quadratic functional
 */
 
-#include "ROL_Algorithm.hpp"
-#include "ROL_TrustRegionStep.hpp"
-#include "ROL_StatusTest.hpp"
+#include "ROL_TypeU_TrustRegionAlgorithm.hpp"
 #include "ROL_ConjugateGradients.hpp"
 
 #include "ROL_LinearOperator.hpp"
@@ -21,8 +19,7 @@
 #include "ROL_StdVector.hpp"
 
 #include "ROL_Stream.hpp"
-#include "Teuchos_GlobalMPISession.hpp"
-#include "Teuchos_XMLParameterListHelpers.hpp"
+#include "ROL_GlobalMPISession.hpp"
 
 #include <iostream>
 
@@ -83,7 +80,7 @@ public:
 };
 
 int main(int argc, char *argv[]) {
-  Teuchos::GlobalMPISession mpiSession(&argc, &argv);
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
 
   // This little trick lets us print to std::cout only if a (dummy) command-line argument is provided.
   int iprint     = argc - 1;
@@ -97,11 +94,11 @@ int main(int argc, char *argv[]) {
   int errorFlag  = 0;
 
   // *** Example body.
- 
+
   try {
 
     // Set up problem data
-    int dim = 10; // Set problem dimension. 
+    int dim = 10; // Set problem dimension.
     ROL::Ptr<std::vector<RealT> > x_ptr = ROL::makePtr<std::vector<RealT>>(dim, 0.0);
     ROL::Ptr<std::vector<RealT> > g_ptr = ROL::makePtr<std::vector<RealT>>(dim, 0.0);
     ROL::Ptr<std::vector<RealT> > d_ptr = ROL::makePtr<std::vector<RealT>>(dim, 0.0);
@@ -125,15 +122,11 @@ int main(int argc, char *argv[]) {
     std::string paramfile = "input.xml";
     auto parlist = ROL::getParametersFromXmlFile(paramfile);
 
-    ROL::Ptr<ROL::Step<RealT>>
-      step = ROL::makePtr<ROL::TrustRegionStep<RealT>>(*parlist);
-    ROL::Ptr<ROL::StatusTest<RealT>>
-      status = ROL::makePtr<ROL::StatusTest<RealT>>(*parlist);
-    ROL::Algorithm<RealT> algo(step,status,false);
+    ROL::TypeU::TrustRegionAlgorithm<RealT> algo(*parlist);
 
     // Test objective
     obj->checkGradient(*x, *d, true, *outStream);
-    *outStream << "\n"; 
+    *outStream << "\n";
 
     obj->checkHessVec(*x, *v, true, *outStream);
     *outStream << "\n";
@@ -142,7 +135,7 @@ int main(int argc, char *argv[]) {
     *outStream << "\n";
 
     // Run algorithm
-    algo.run(*x, *obj, true, *outStream);
+    algo.run(*x, *obj, *outStream);
 
     // Solve using Krylov
     RealT absTol = 1.e-4, relTol = 1.e-2;
